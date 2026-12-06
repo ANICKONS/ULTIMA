@@ -8,11 +8,11 @@ class DivineCliUtils {
     this.toolsDir = require('path').dirname(divineExePath);
   }
 
-  async runCommand(args) {
+  async runCommand(args, { maxBuffer = 10 * 1024 * 1024 } = {}) {
     const options = {
       cwd: this.toolsDir,
       windowsHide: true,
-      maxBuffer: 10 * 1024 * 1024,
+      maxBuffer,
     };
     try {
       return await execFileAsync(this.divineExe, args, options);
@@ -41,6 +41,30 @@ class DivineCliUtils {
 
   async extractPackage(pakPath, modWorkspaceDir) {
     return this.runCommand(['-g', 'bg3', '-a', 'extract-package', '-s', pakPath, '-d', modWorkspaceDir]);
+  }
+
+  /**
+   * Extract only the package entries whose internal path matches `regex`
+   * (a .NET regular expression matched anywhere in the path, e.g.
+   * `Localization/` or `MCM_blueprint\.json$`).
+   */
+  async extractPackageFiltered(pakPath, destDir, regex) {
+    return this.runCommand(['-g', 'bg3', '-a', 'extract-package', '-s', pakPath, '-d', destDir, '-x', regex, '--use-regex']);
+  }
+
+  /**
+   * List the entries of a package without extracting anything.
+   * @returns {Promise<Array<{ path: string, size: number }>>}
+   */
+  async listPackage(pakPath) {
+    const { stdout } = await this.runCommand(['-g', 'bg3', '-a', 'list-package', '-s', pakPath], { maxBuffer: 128 * 1024 * 1024 });
+    const entries = [];
+    for (const line of String(stdout).split(/\r?\n/)) {
+      const parts = line.split('\t');
+      if (parts.length < 2 || !parts[0]) continue;
+      entries.push({ path: parts[0], size: Number(parts[1]) || 0 });
+    }
+    return entries;
   }
 
   async createPackage(modWorkspaceDir, outputPakPath) {
