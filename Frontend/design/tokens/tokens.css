@@ -1,0 +1,81 @@
+/*
+ * Design tokens (foundation §5.1). Colours are RGB triples so Tailwind can add alpha:
+ * rgb(var(--x) / <alpha-value>). Line tokens already carry their alpha.
+ * The game accent comes from <html data-game="…">, set by the app shell from the plugin.
+ */
+:root {
+  --bg: 10 10 12;
+  --surface-1: 16 16 19;
+  --surface-2: 22 22 26;
+  --surface-3: 30 30 35;
+  --surface-4: 40 40 46;
+
+  --line-subtle: 255 255 255 / 0.06;
+  --line: 255 255 255 / 0.1;
+  --line-strong: 255 255 255 / 0.18;
+
+  --fg: 236 236 240;
+  --fg-2: 166 166 176;
+  --fg-3: 116 116 128;
+  --fg-4: 78 78 88;
+
+  --accent: 139 124 246;
+  --accent-fg: 255 255 255;
+
+  --success: 52 211 153;
+  --warning: 251 191 36;
+  --danger: 248 113 113;
+  --info: 96 165 250;
+
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  --shadow-pop: 0 8px 24px -6px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(0 0 0 / 0.25);
+  --shadow-modal: 0 24px 64px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.3);
+
+  --z-titlebar: 10;
+  --z-chrome: 20;
+  --z-popover: 40;
+  --z-overlay: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  /* Shell geometry (foundation §5.2). */
+  --titlebar-h: 36px;
+  --sidebar-w: 232px;
+  --sidebar-w-collapsed: 60px;
+  --dock-w: 320px;
+  --dock-w-collapsed: 44px;
+}
+
+[data-game='ultima'] {
+  --accent: 139 124 246;
+  --accent-fg: 255 255 255;
+}
+
+[data-game='bg3'] {
+  --accent: 214 170 92;
+  --accent-fg: 26 19 6;
+}
+
+[data-game='mysummercar'] {
+  --accent: 132 214 52;
+  --accent-fg: 14 24 4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}
