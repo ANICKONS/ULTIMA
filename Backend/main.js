@@ -1,177 +1,192 @@
-const { app, BrowserWindow, screen } = require('electron');
-const path = require('path');
-const fs = require('fs');
-const { registerAllHandlers } = require('./handlers');
-const games = require('./games');
-const smartManager = require('./manager/smartManager');
-const projectManager = require('./manager/projectManager');
-const dictionaryManager = require('./manager/dictionaryManager');
-const ollamaManager = require('./manager/ollamaManager');
-const aiManager = require('./manager/aiManager');
-const authManager = require('./auth/authManager');
-const firstRunManager = require('./manager/firstRunManager');
-const updateManager = require('./manager/updateManager');
+// ─────────────────────────────────────────────────────────────────────────────
+//  main.js — ULTIMA 2.0 composition root: app lifecycle, the window, services
+//  and the IPC channels of core/ipc/contract.js.
+//
+//  The 1.x handlers (Backend/handlers/*, ipcChannels.js) and managers are not
+//  loaded; they stay in the tree until their features are ported.
+// ─────────────────────────────────────────────────────────────────────────────
+const path = require('node:path');
+const { fileURLToPath } = require('node:url');
+const { app, BrowserWindow, dialog, ipcMain, screen, session, shell } = require('electron');
+const { AppError } = require('./core/errors');
+const { resolveUserDataDir, createPaths } = require('./core/paths');
+const { createIpcRegistry, createEmitter } = require('./core/ipc/register');
+const steam = require('./core/steam');
+const dotnet = require('./core/tools/runtimes/dotnet');
+const { createToolManager } = require('./core/tools/toolManager');
+const registry = require('./games/registry');
+const { createSettingsService } = require('./services/settings/settingsService');
+const { createProjectStore } = require('./services/projects/projectStore');
+const { createIntegrationService } = require('./services/integration/integrationService');
 
-// Force userData to live under %APPDATA%\ULTIMA in all builds
-// (dev + packaged), so we always know the on-disk location.
+// ── Before ready: identity, data folder, single instance ────────────────────
 app.setName('ULTIMA');
+const userDataOverride = resolveUserDataDir({ isPackaged: app.isPackaged, appDataDir: app.getPath('appData') });
+if (userDataOverride) app.setPath('userData', userDataOverride);
 
-// Suppress security warnings for local dev server (Content-Security-Policy)
-process.env['ELECTRON_DISABLE_SECURITY_WARNINGS'] = 'true';
-
-// Disable DirectComposition to avoid AMD VideoProcessorGetOutputExtension issues on some integrated GPUs.
+const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || null;
+// The dev server page has no CSP; silence that warning in development only.
+if (DEV_SERVER_URL) process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
+// 1.x workaround: DirectComposition breaks rendering on some AMD integrated GPUs.
 app.commandLine.appendSwitch('disable-direct-composition');
 
-// Suppress the punycode deprecation warning globally
-process.noDeprecation = true;
-const originalEmitWarning = process.emitWarning;
-process.emitWarning = function (warning, ...args) {
-  if (typeof warning === 'string' && warning.includes('punycode')) return;
-  return originalEmitWarning.call(process, warning, ...args);
+const DIST_DIR = path.join(__dirname, '../dist');
+const INDEX_HTML = path.join(DIST_DIR, 'index.html');
+const WINDOW = { width: 1360, height: 860, minWidth: 960, minHeight: 600 };
+const DIALOG_TITLES = {
+  ru: { gamePath: 'Выберите папку игры', modOrganizer: 'Выберите папку экземпляра Mod Organizer 2' },
+  en: { gamePath: 'Select the game folder', modOrganizer: 'Select the Mod Organizer 2 instance folder' },
 };
 
-let mainWindow;
+let mainWindow = null;
 
-// ─── Single instance guard ────────────────────────────────────────────────────
-// Prevents the app from hanging invisibly in Task Manager after install/update.
-// Use process.exit(0) instead of app.quit() so the process terminates
-// immediately even if app.quit() hangs before app.whenReady().
-const gotSingleInstanceLock = app.requestSingleInstanceLock();
-if (!gotSingleInstanceLock) {
-  process.exit(0);
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0); // another instance owns this userData; exit before any window/service starts
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+  app.whenReady().then(start).catch((err) => {
+    console.error('[main] startup failed:', err);
+    dialog.showErrorBox('ULTIMA', `Startup failed: ${err?.message || err}`);
+    app.exit(1);
   });
 }
-// ─────────────────────────────────────────────────────────────────────────────
 
-function getUserDataPath() {
-  return app.getPath('userData');
-}
+app.on('window-all-closed', () => app.quit());
 
-function getAppRootPath() {
-  if (app.isPackaged) {
-    return path.resolve(process.resourcesPath, '..');
+// ── Navigation & content security ───────────────────────────────────────────
+/** True for URLs of the app itself (dev server origin, or a file inside dist/). */
+function isAppUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (DEV_SERVER_URL) return url.origin === new URL(DEV_SERVER_URL).origin;
+    if (url.protocol !== 'file:') return false;
+    const rel = path.relative(path.resolve(DIST_DIR), path.resolve(fileURLToPath(url)));
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  } catch {
+    return false; // unparsable URL: never ours
   }
-  return path.resolve(__dirname, '..');
 }
 
-function getDefaultGlossaryPath() {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'glossary', 'glossary_default.json');
-  }
-  return path.join(__dirname, '..', 'Glossary', 'glossary_default.json');
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-navigate', (event) => { if (!isAppUrl(event.url)) event.preventDefault(); });
+  contents.on('will-redirect', (event) => { if (!isAppUrl(event.url)) event.preventDefault(); });
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
+
+/** IPC is accepted only from the main window's top frame showing the app. */
+function isTrustedSender(event) {
+  return Boolean(mainWindow) && event.sender === mainWindow.webContents && isAppUrl(event.senderFrame?.url ?? '');
 }
 
-function createWindow() {
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { width: screenW, height: screenH } = primaryDisplay.workAreaSize;
-  const scaleFactor = primaryDisplay.scaleFactor;
-
-  const DEFAULT_W = 1400;
-  const DEFAULT_H = 1100;
-  const MIN_W = 1366;  // Minimum
-  const MIN_H = 768;    // Minimum
-
-  const winWidth  = Math.round(Math.max(MIN_W, Math.min(DEFAULT_W, screenW)) / scaleFactor);
-  const winHeight = Math.round(Math.max(MIN_H, Math.min(DEFAULT_H, screenH - 40)) / scaleFactor);
-
-  mainWindow = new BrowserWindow({
-    width: winWidth,
-    height: winHeight,
-    minWidth: Math.round(MIN_W / scaleFactor),
-    minHeight: Math.round(MIN_H / scaleFactor),
+// ── Window ──────────────────────────────────────────────────────────────────
+function createWindow(emit) {
+  const { workAreaSize } = screen.getPrimaryDisplay(); // DIP, same unit as CSS px
+  const win = new BrowserWindow({
+    width: Math.max(WINDOW.minWidth, Math.min(WINDOW.width, workAreaSize.width)),
+    height: Math.max(WINDOW.minHeight, Math.min(WINDOW.height, workAreaSize.height)),
+    minWidth: WINDOW.minWidth,
+    minHeight: WINDOW.minHeight,
+    frame: false,
+    backgroundColor: '#0a0a0c',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      nodeIntegration: false,
       contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false,
     },
-    frame: false,
-    backgroundColor: '#0f0f13',
   });
-
-  mainWindow.on('close', (e) => {
-    if (app.isQuitting) return;
-    e.preventDefault();
-    mainWindow.webContents.send('os-window-close');
+  win.on('maximize', () => emit('window:maximizedChanged', { maximized: true }));
+  win.on('unmaximize', () => emit('window:maximizedChanged', { maximized: false }));
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  win.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[renderer] process gone:', details.reason, details.exitCode);
   });
-
-  if (process.env.VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
-    // mainWindow.webContents.openDevTools({ mode: 'detach' });
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
-  }
+  if (DEV_SERVER_URL) win.loadURL(DEV_SERVER_URL);
+  else win.loadFile(INDEX_HTML);
+  return win;
 }
 
-app.whenReady().then(() => {
-  // Each manager is isolated so a single failure never prevents the window
-  // from appearing (the most common cause of "app hangs with no window").
-  try { firstRunManager.initialize({ userDataPath: getUserDataPath(), defaultGlossaryPath: getDefaultGlossaryPath() }); } catch (e) { console.error('[firstRunManager]', e); }
-  try { smartManager.initializeSettingsStore(getUserDataPath()); } catch (e) { console.error('[smartManager]', e); }
-  try { aiManager.initializeSettings(getUserDataPath()); } catch (e) { console.error('[aiManager]', e); }
-  // Migrate glossary_user.json from old app-root location to userData (one-time, silent)
-  try {
-    const oldGlossaryPath = path.join(getAppRootPath(), 'glossary', 'glossary_user.json');
-    const newGlossaryDir = path.join(getUserDataPath(), 'glossary');
-    const newGlossaryPath = path.join(newGlossaryDir, 'glossary_user.json');
-    if (fs.existsSync(oldGlossaryPath) && !fs.existsSync(newGlossaryPath)) {
-      if (!fs.existsSync(newGlossaryDir)) fs.mkdirSync(newGlossaryDir, { recursive: true });
-      fs.copyFileSync(oldGlossaryPath, newGlossaryPath);
-      console.log('[migration] Glossary migrated from app root to userData');
+/** Folder picker owned by main; null when cancelled. */
+async function pickFolder(title) {
+  const options = { title, properties: ['openDirectory', 'dontAddToRecent'] };
+  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+  return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
+}
+
+// ── Services & IPC ──────────────────────────────────────────────────────────
+function registerChannels({ register, registerSend }, services) {
+  const { settings, projects, integration } = services;
+  const titles = async () => DIALOG_TITLES[(await settings.get()).general.appLanguage] || DIALOG_TITLES.ru;
+
+  register('app:info', () => ({ version: app.getVersion(), isPackaged: app.isPackaged, platform: process.platform }));
+  register('shell:openExternal', async ({ url }) => { await shell.openExternal(url); return null; });
+  register('settings:get', () => settings.get());
+  register('settings:update', ({ patch }) => settings.update(patch));
+  register('games:list', () => registry.listGames());
+
+  register('integration:status', ({ gameId }) => integration.status(gameId));
+  register('integration:detectGamePath', ({ gameId }) => integration.detectGamePath(gameId));
+  register('integration:clearGamePath', ({ gameId }) => integration.clearGamePath(gameId));
+  register('integration:pickGamePath', async ({ gameId }) => {
+    const dir = await pickFolder((await titles()).gamePath);
+    return dir ? integration.setGamePath(gameId, dir) : integration.status(gameId);
+  });
+  register('integration:pickModOrganizer', async ({ gameId }) => {
+    if (!integration.supportsModOrganizer(gameId)) {
+      throw new AppError('UNSUPPORTED', 'This game has no Mod Organizer integration', { gameId });
     }
-  } catch (e) { console.warn('[migration] Glossary migration skipped:', e?.message); }
-  try { dictionaryManager.initialize(getUserDataPath(), getDefaultGlossaryPath()); } catch (e) { console.error('[dictionaryManager]', e); }
-  // Relocate any legacy flat project records into their per-game folder.
-  try { projectManager.migrateLegacyProjects(getUserDataPath()); } catch (e) { console.warn('[migration] Projects migration skipped:', e?.message); }
-  try { authManager.initialize(getUserDataPath(), app.getAppPath()); } catch (e) { console.error('[authManager]', e); }
-  for (const game of games.listGameModules()) {
-    try { game.initialize(getUserDataPath(), app.getAppPath()); } catch (e) { console.error(`[game:${game.id}]`, e); }
-  }
-  try { ollamaManager.initialize(getUserDataPath()); } catch (e) { console.error('[ollamaManager]', e); }
-
-  createWindow();
-
-  // If the renderer process crashes, reload it instead of leaving a dead window.
-  app.on('render-process-gone', (_event, _webContents, details) => {
-    console.error('[renderer] process gone:', details.reason, details.exitCode);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.reload();
-    }
+    const dir = await pickFolder((await titles()).modOrganizer);
+    return dir ? integration.setModOrganizer(gameId, dir) : integration.status(gameId);
   });
 
-  // Wire updater to the main window so it can broadcast events to renderer.
-  updateManager.initialize(mainWindow);
+  register('tools:install', ({ gameId, toolId }) => integration.installTool(gameId, toolId));
+  register('tools:cancel', ({ gameId, toolId }) => integration.cancelTool(gameId, toolId));
+  register('tools:remove', ({ gameId, toolId }) => integration.removeTool(gameId, toolId));
+  register('projects:list', ({ gameId }) => projects.list(registry.getMeta(gameId)));
 
-  registerAllHandlers({
-    app,
-    mainWindow,
-    getUserDataPath,
-    games,
-    services: { smartManager, projectManager, aiManager, updateManager },
+  registerSend('window:minimize', () => mainWindow?.minimize());
+  registerSend('window:toggleMaximize', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  registerSend('window:close', () => {
+    if (!mainWindow) return;
+    // The renderer will decide (unsaved work) in a later iteration; for now it is only notified.
+    services.emit('window:closeRequested', null);
+    mainWindow.close();
+  });
+}
+
+function start() {
+  // No web permission (camera, notifications, ...) is needed, except clipboard writes.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === 'clipboard-sanitized-write');
   });
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  const paths = createPaths(app.getPath('userData'));
+  const emit = createEmitter(() => mainWindow?.webContents ?? null);
+  const services = {
+    emit,
+    settings: createSettingsService({ file: paths.settingsFile, legacy: paths.legacy, isGameId: registry.isGameId }),
+    projects: createProjectStore({ paths }),
+    integration: createIntegrationService({
+      registry,
+      emit,
+      ctx: { paths, steam, dotnet, createToolManager, isPackaged: app.isPackaged, appRoot: app.getAppPath() },
+    }),
+  };
 
-  // Auto-start Ollama server if installed but not running
-  ollamaManager.ensureHealthy().catch((err) => {
-    console.warn('Ollama auto-start skipped:', err?.message || err);
-  });
+  const ipc = createIpcRegistry({ ipcMain, ctx: { isGameId: registry.isGameId }, isTrustedSender });
+  registerChannels(ipc, services);
+  ipc.assertAllRegistered();
 
-  // Silent update check ~3s after launch (packaged builds only — dev builds are a no-op).
-  if (app.isPackaged) {
-    setTimeout(() => {
-      updateManager.checkForUpdates({ silent: true }).catch(() => {});
-    }, 3000);
-  }
-});
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  mainWindow = createWindow(emit);
+  console.log(`[main] ULTIMA ${app.getVersion()} userData=${paths.root}`);
+}

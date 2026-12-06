@@ -7,8 +7,10 @@
 //  executable modules.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const bg3 = require('./bg3');
-const mysummercar = require('./mysummercar');
+// 1.x module objects, kept for the not-yet-ported handlers in Backend/handlers.
+// ULTIMA 2.0 code uses games/registry.js instead.
+const bg3 = require('./bg3/legacyModule');
+const mysummercar = require('./mysummercar/legacyModule');
 
 const GAME_MODULES = { [bg3.id]: bg3, [mysummercar.id]: mysummercar };
 
