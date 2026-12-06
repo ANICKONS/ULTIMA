@@ -13,7 +13,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node Backend/tests/markup.test.js && node Backend/tests/translationData.test.js && node Backend/tests/mscTranslationTable.test.js && node Backend/tests/mscAssemblyName.test.js && node Backend/tests/mscGamePath.test.js && node Backend/tests/mscPackManager.test.js && node Backend/tests/bg3TranslationLayout.test.js",
+    "test": "node Backend/tests/markup.test.js && node Backend/tests/translationData.test.js && node Backend/tests/mscTranslationTable.test.js && node Backend/tests/mscAssemblyName.test.js && node Backend/tests/mscGamePath.test.js && node Backend/tests/mscPackManager.test.js && node Backend/tests/modpackCore.test.js && node Backend/tests/modpackPack.test.js && node Backend/tests/bg3TranslationLayout.test.js",
     "test:llm": "node Backend/tests/llm_live.js",
     "dist": "vite build && electron-builder --win --x64",
     "dist:dir": "vite build && electron-builder --win --x64 --dir",
