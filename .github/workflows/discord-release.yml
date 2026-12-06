@@ -2,14 +2,14 @@ name: Discord Release Notification
 
 on:
   release:
-    types: [published, edited]
+    # scripts/release.js uploads into a draft and publishes it once, with the
+    # final title, notes and all files. Editing a release later must not
+    # re-announce it, so `edited` is intentionally not listed.
+    types: [published]
 
 jobs:
   notify:
-    # Skip when release body is empty (race: electron-builder publishes first,
-    # then release.js patches title+body via GitHub API which fires 'edited').
-    # We only notify once the body is actually set.
-    if: github.event.release.body != ''
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       - name: Send Discord notification

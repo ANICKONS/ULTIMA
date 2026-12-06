@@ -317,15 +317,31 @@ async function waitForAsset({ token, tag, assetFile, maxMinutes = 8 }) {
 }
 
 // ─── git helpers ───────────────────────────────────────────────────────────
+// The token reaches git as an HTTP header through GIT_CONFIG_* environment
+// variables: it never appears in a remote URL, in .git/config or in the
+// process list. Requires git ≥ 2.31.
+let gitAuthToken = null;
+function setGitAuthToken(token) { gitAuthToken = token || null; }
+
+function gitEnv() {
+  if (!gitAuthToken) return process.env;
+  const basic = Buffer.from(`x-access-token:${gitAuthToken}`, 'utf8').toString('base64');
+  return {
+    ...process.env,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+  };
+}
+
 function gitCapture(cwd, args) {
-  const res = spawnSync('git', args, { cwd, encoding: 'utf-8', shell: false });
+  const res = spawnSync('git', args, { cwd, encoding: 'utf-8', shell: false, env: gitEnv() });
   return { status: res.status, stdout: (res.stdout || '').trim(), stderr: (res.stderr || '').trim() };
 }
 
-function gitRun(cwd, args, label, { maskToken } = {}) {
-  const shown = maskToken ? args.map((a) => a.replace(maskToken, '***')) : args;
-  console.log(`    $ git ${shown.join(' ')}`);
-  const res = spawnSync('git', args, { cwd, stdio: 'inherit', shell: false });
+function gitRun(cwd, args, label) {
+  console.log(`    $ git ${args.join(' ')}`);
+  const res = spawnSync('git', args, { cwd, stdio: 'inherit', shell: false, env: gitEnv() });
   if (res.status !== 0) {
     throw new Error(`${label} завершился с кодом ${res.status}`);
   }
@@ -352,16 +368,18 @@ function gitRunRetry(cwd, args, label, opts = {}, attempts = 4) {
   }
 }
 
-function authRemoteUrl(token) {
-  return `https://x-access-token:${token}@github.com/${GH_OWNER}/${GH_REPO}.git`;
-}
+const TOOLS_REMOTE_URL = `https://github.com/${GH_OWNER}/${GH_REPO}.git`;
 
 function ensureClone(token) {
-  if (fs.existsSync(path.join(CLONE_DIR, '.git'))) return;
+  setGitAuthToken(token);
+  if (fs.existsSync(path.join(CLONE_DIR, '.git'))) {
+    // Older versions of this script stored the token inside the remote URL.
+    gitTry(CLONE_DIR, ['remote', 'set-url', 'origin', TOOLS_REMOTE_URL], 'git remote set-url');
+    return;
+  }
   console.log(`  → Клон ULTIMA_TOOLS не найден, клонирую в ${path.relative(ROOT, CLONE_DIR)}...`);
   fs.mkdirSync(path.dirname(CLONE_DIR), { recursive: true });
-  const url = token ? authRemoteUrl(token) : `https://github.com/${GH_OWNER}/${GH_REPO}.git`;
-  gitRun(ROOT, ['clone', url, CLONE_DIR], 'git clone', { maskToken: token });
+  gitRun(ROOT, ['clone', TOOLS_REMOTE_URL, CLONE_DIR], 'git clone');
 }
 
 function syncCloneToRemoteMain() {
@@ -378,7 +396,7 @@ function syncCloneToRemoteMain() {
 // if the push fails we roll back to origin/main (no source changes exist yet)
 // and let the source + tag release proceed, warning the user. Must run while the
 // working tree is clean (right after syncCloneToRemoteMain).
-function pushWorkflowFirst(tool, token) {
+function pushWorkflowFirst(tool) {
   if (!tool.workflow) return true;
   const wfSrc = path.join(ROOT, tool.workflow.src);
   const wfDest = path.join(CLONE_DIR, tool.workflow.dest);
@@ -400,8 +418,7 @@ function pushWorkflowFirst(tool, token) {
     gitTry(CLONE_DIR, ['reset', '--hard', 'origin/main'], 'git reset');
     return false;
   }
-  const pushUrl = token ? authRemoteUrl(token) : 'origin';
-  const ok = gitTry(CLONE_DIR, ['push', pushUrl, 'HEAD:main'], 'git push workflow', { maskToken: token });
+  const ok = gitTry(CLONE_DIR, ['push', 'origin', 'HEAD:main'], 'git push workflow');
   if (!ok) {
     console.warn('  ⚠ CI-воркфлоу не запушен — у токена, похоже, нет scope `workflow`.');
     console.warn('    Вариант A: пересоздай PAT со scope `repo` + `workflow` и перезапусти.');
@@ -418,7 +435,7 @@ function pushWorkflowFirst(tool, token) {
   return true;
 }
 
-function commitAndPushClone(tool, version, token) {
+function commitAndPushClone(tool, version) {
   const status = gitCapture(CLONE_DIR, ['status', '--porcelain']);
   if (!status.stdout) {
     console.log('  ℹ Изменений в исходниках инструмента нет — коммит ULTIMA_TOOLS пропущен.');
@@ -426,16 +443,14 @@ function commitAndPushClone(tool, version, token) {
   }
   gitRun(CLONE_DIR, ['add', '-A'], 'git add');
   gitRun(CLONE_DIR, ['commit', '-m', `${tool.id}: v${version}`], 'git commit');
-  const pushUrl = token ? authRemoteUrl(token) : 'origin';
-  gitRun(CLONE_DIR, ['push', pushUrl, 'HEAD:main'], 'git push', { maskToken: token });
+  gitRun(CLONE_DIR, ['push', 'origin', 'HEAD:main'], 'git push');
   return true;
 }
 
-function pushTag(tag, token) {
+function pushTag(tag) {
   // Create (or move) the tag locally then push it to trigger CI.
   gitRun(CLONE_DIR, ['tag', '-f', tag], 'git tag');
-  const pushUrl = token ? authRemoteUrl(token) : 'origin';
-  gitRun(CLONE_DIR, ['push', '-f', pushUrl, tag], 'git push tag', { maskToken: token });
+  gitRun(CLONE_DIR, ['push', '-f', 'origin', tag], 'git push tag');
 }
 
 function commitAppVersionBump(tool, version) {
@@ -571,13 +586,13 @@ async function main() {
 
   // CI workflow first, in its own commit (needs `workflow` token scope). Failure
   // is non-fatal — the source + tag still release.
-  pushWorkflowFirst(tool, token);
+  pushWorkflowFirst(tool);
 
   syncSource(tool);
 
   console.log('\n  → Коммит и push в ULTIMA_TOOLS (main)...');
   try {
-    commitAndPushClone(tool, nextVersion, token);
+    commitAndPushClone(tool, nextVersion);
   } catch (err) {
     console.error(`✗ Push в ULTIMA_TOOLS не удался: ${err.message}`);
     process.exit(1);
@@ -591,7 +606,7 @@ async function main() {
 
   console.log(`\n  → Создаю и пушу тег ${tag} (запуск CI)...`);
   try {
-    pushTag(tag, token);
+    pushTag(tag);
   } catch (err) {
     console.error(`✗ Push тега не удался: ${err.message}`);
     process.exit(1);

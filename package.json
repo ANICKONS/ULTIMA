@@ -128,9 +128,6 @@
       "repo": "BG3-ULTIMA",
       "releaseType": "release",
       "publishAutoUpdate": true
-    },
-    "releaseInfo": {
-      "releaseNotesFile": "build/release-notes.md"
     }
   }
 }

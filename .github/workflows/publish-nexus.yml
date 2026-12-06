@@ -66,7 +66,7 @@ jobs:
 
       - name: Upload to Nexus Mods (Baldur's Gate 3 page)
         if: ${{ vars.NEXUSMODS_FILE_ID != '' }}
-        uses: Nexus-Mods/upload-action@main
+        uses: Nexus-Mods/upload-action@63b8e77630af2d367f4c5bb27a5f5f926485d427 # main, 2026-11-23 
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUSMODS_FILE_ID }}
@@ -77,7 +77,7 @@ jobs:
 
       - name: Upload to Nexus Mods (My Summer Car page)
         if: ${{ vars.NEXUSMODS_FILE_ID_MSC != '' }}
-        uses: Nexus-Mods/upload-action@main
+        uses: Nexus-Mods/upload-action@63b8e77630af2d367f4c5bb27a5f5f926485d427 # main, 2026-11-23 
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUSMODS_FILE_ID_MSC }}
