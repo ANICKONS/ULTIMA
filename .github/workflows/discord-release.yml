@@ -1,0 +1,81 @@
+name: Discord Release Notification
+
+# Объявление о выпуске в Discord: карточка с текстом выпуска в канале релизов и
+# сообщение @everyone в канале объявлений.
+#
+# Выпуск сначала собирается черновиком и публикуется один раз, уже с файлами и текстом.
+# Правка выпуска потом не объявляет его заново, поэтому `edited` не слушается.
+# Вручную (Actions → Run workflow) можно объявить уже опубликованный выпуск по тегу.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег опубликованного выпуска, например v2.0.0'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases/tags/$TAG" > release.json
+          jq -e '.draft == false and .prerelease == false' release.json > /dev/null \
+            || { echo "::error::$TAG is a draft or a prerelease"; exit 1; }
+
+      - name: Send Discord notification
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          # Заголовки Markdown в карточке Discord не отображаются: превращаем их в жирный текст.
+          BODY=$(jq -r '.body // ""' release.json | sed -E 's/\r$//; s/^#{1,6}[[:space:]]+(.*)$/**\1**/')
+          PAYLOAD=$(jq -n \
+            --arg tag "$(jq -r .tag_name release.json)" \
+            --arg url "$(jq -r .html_url release.json)" \
+            --arg ts "$(jq -r .published_at release.json)" \
+            --arg desc "$BODY" \
+            '{
+              thread_name: ("🚀 ULTIMA " + $tag),
+              embeds: [{
+                title: ("🚀 Новый релиз ULTIMA — " + $tag),
+                url: $url,
+                color: 5793266,
+                description: ("**📋 Что нового:**\n" + (if ($desc | length) == 0 then "_Нет описания._" elif ($desc | length) > 4075 then $desc[:4075] + "..." else $desc end)),
+                fields: [
+                  { name: "📦 Версия",  value: $tag,                         inline: true },
+                  { name: "👤 Автор",   value: "ANICKON",                    inline: true },
+                  { name: "🔗 Скачать", value: ("[Скачать](" + $url + ")"), inline: true }
+                ],
+                footer: { text: "ULTIMA • GitHub Releases" },
+                timestamp: $ts
+              }]
+            }')
+          curl -sS --fail-with-body -X POST "$DISCORD_WEBHOOK" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD"
+
+      - name: Send announcement
+        env:
+          DISCORD_ANNOUNCE_WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK_URL }}
+          RELEASES_CHANNEL: ${{ secrets.DISCORD_RELEASES_CHANNEL_URL }}
+        run: |
+          PAYLOAD=$(jq -n \
+            --arg tag "$(jq -r .tag_name release.json)" \
+            --arg channel "$RELEASES_CHANNEL" \
+            '{
+              content: ("@everyone\n\n🚀 **Вышла новая версия ULTIMA " + $tag + "!**\nСкачать можно в канале релизов: " + $channel),
+              allowed_mentions: { parse: ["everyone"] }
+            }')
+          curl -sS --fail-with-body -X POST "$DISCORD_ANNOUNCE_WEBHOOK" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD"

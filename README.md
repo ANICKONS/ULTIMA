@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/showcase/banner-bg3.jpg" alt="ULTIMA 2.0 — переводчик модов" width="100%">
+  <img src="docs/media/showcase/banner.jpg" alt="ULTIMA 2.0 — переводчик модов" width="100%">
 </p>
 
 <p align="center">
