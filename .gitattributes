@@ -1,0 +1,13 @@
+# Исходники всегда с LF в рабочей копии (Prettier проверяет endOfLine: lf),
+# независимо от core.autocrlf на машине.
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary
+*.dll binary
+*.exe binary
+*.pak binary
+*.zip binary

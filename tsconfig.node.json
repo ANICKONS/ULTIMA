@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"]
+  },
+  "include": [
+    "backend/**/*",
+    "shared/**/*",
+    "tests/**/*",
+    "electron.vite.config.mts",
+    "vite.web.config.mts",
+    "vitest.config.mts"
+  ]
+}

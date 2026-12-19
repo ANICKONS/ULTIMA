@@ -1,336 +1,151 @@
-; ──────────────────────────────────────────────────────────────────────────
-;  BG3 ULTIMA — custom NSIS include for electron-builder
-; ──────────────────────────────────────────────────────────────────────────
+; ULTIMA 2: дополнения к штатному установщику electron-builder (NSIS). Само окно установки и
+; удаления — setup/ (C# + WebView2): оно запускает этот установщик без интерфейса (/S).
+;
+; 1. Обновление поверх 1.x. Перед установкой NSIS запускает деинсталлятор прошлой версии, а
+;    деинсталлятор 1.x вместе с собой удаляет любую Ollama (DATA-4). Для 1.x его не запускаем:
+;    убираем ссылку на него из реестра, а папку 1.x удаляем сами, как сделал бы он, но без
+;    Ollama, моделей и данных пользователя. Работает и в окне setup/, и при обновлении из 1.x.
+; 2. Ключ --no-start-menu-shortcut (окно setup/): без ярлыка в меню «Пуск».
+; 3. Удаление из «Параметров Windows» открывает окно удаления (resources\uninstall). Без
+;    интерфейса (/S: обновления и само окно удаления) и с ключом --classic работает штатное.
+;
+; makensis собирает с -WX: любое предупреждение (например, неиспользуемая функция) — ошибка.
+; Поэтому функции установщика спрятаны от прохода, который собирает деинсталлятор.
 
-!include "LogicLib.nsh"
-!include "nsDialogs.nsh"
-
-; ─── customHeader ─────────────────────────────────────────────────────────
 !macro customHeader
-  RequestExecutionLevel admin
-  SpaceTexts none
-!macroend
-
-; ─── preInit ──────────────────────────────────────────────────────────────
-!macro preInit
-!macroend
-
-; ─── customInit ───────────────────────────────────────────────────────────
-!macro customInit
-
-  ${If} ${isUpdated}
-    StrCpy $LANGUAGE 1049
-  ${EndIf}
-
-  Push $R0
-  Push $R1
-  Push $R2
-  Push $R3
-  Push $R4
-  StrLen $R0 $INSTDIR
-  StrLen $R1 "\${APP_FILENAME}"
-  IntOp $R2 $R1 + $R1
-  ${If} $R0 > $R2
-    IntOp $R3 $R0 - $R2
-    StrCpy $R4 $INSTDIR $R2 $R3
-    ${If} $R4 == "\${APP_FILENAME}\${APP_FILENAME}"
-      IntOp $R3 $R0 - $R1
-      StrCpy $INSTDIR $INSTDIR $R3
-    ${EndIf}
-  ${EndIf}
-  Pop $R4
-  Pop $R3
-  Pop $R2
-  Pop $R1
-  Pop $R0
-
   !ifndef BUILD_UNINSTALLER
-    ${IfNot} ${isUpdated}
-      Push $R0
-      Push $R1
+    Var ultimaLegacy
+    Var ultimaLegacyDir
 
-      ReadRegStr $R0 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayName"
-      ${If} $R0 == ""
-        ReadRegStr $R0 HKLM "${UNINSTALL_REGISTRY_KEY}" "DisplayName"
+    ; Есть ли установленная 1.x. Если да — её деинсталлятор не запустится.
+    Function ultimaLegacyGuard
+      ${If} $ultimaLegacy != ""
+        Return
       ${EndIf}
-
-      ${If} $R0 != ""
-        ${If} $LANGUAGE = 1033
-          StrCpy $R1 "ULTIMA is already installed.$\r$\nContinue and reinstall over the existing version?"
-        ${Else}
-          StrCpy $R1 "ULTIMA уже установлено.$\r$\nПродолжить и переустановить поверх?"
+      StrCpy $ultimaLegacy "0"
+      Push $0
+      Push $1
+      ReadRegStr $0 HKLM "${UNINSTALL_REGISTRY_KEY}" DisplayVersion
+      StrCpy $1 $0 2
+      ${If} $1 == "1."
+        StrCpy $ultimaLegacy "1"
+      ${EndIf}
+      ReadRegStr $0 HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayVersion
+      StrCpy $1 $0 2
+      ${If} $1 == "1."
+        StrCpy $ultimaLegacy "1"
+      ${EndIf}
+      ; 1.x переименовывала деинсталлятор в Uninstall.exe и записывала его ещё и в HKCU, без
+      ; версии. В 2.x деинсталлятор называется «Uninstall ULTIMA.exe».
+      ReadRegStr $0 HKLM "${UNINSTALL_REGISTRY_KEY}" UninstallString
+      StrCpy $1 $0 "" -15
+      ${If} $1 == '\Uninstall.exe"'
+        StrCpy $ultimaLegacy "1"
+      ${EndIf}
+      ReadRegStr $0 HKCU "${UNINSTALL_REGISTRY_KEY}" UninstallString
+      StrCpy $1 $0 "" -15
+      ${If} $1 == '\Uninstall.exe"'
+        StrCpy $ultimaLegacy "1"
+      ${EndIf}
+      ${If} $ultimaLegacy == "1"
+        ReadRegStr $ultimaLegacyDir HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
+        ${If} $ultimaLegacyDir == ""
+          ReadRegStr $ultimaLegacyDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
         ${EndIf}
-
-        MessageBox MB_YESNO|MB_ICONQUESTION "$R1" /SD IDYES IDNO reinstall_cancel
-        Pop $R1
-        Pop $R0
-        Goto reinstall_continue
-
-        reinstall_cancel:
-        Pop $R1
-        Pop $R0
-        Quit
-
-        reinstall_continue:
-      ${Else}
-        Pop $R1
-        Pop $R0
+        ${If} $ultimaLegacyDir == ""
+          StrCpy $ultimaLegacyDir $INSTDIR
+        ${EndIf}
+        DetailPrint `ULTIMA 1.x found in $ultimaLegacyDir: its uninstaller is skipped`
+        ; Ключ в HKLM перепишет эта установка; записи 1.x в HKCU — мусор, их удалил бы и сам
+        ; деинсталлятор 1.x.
+        DeleteRegValue HKLM "${UNINSTALL_REGISTRY_KEY}" UninstallString
+        DeleteRegValue HKLM "${UNINSTALL_REGISTRY_KEY}" QuietUninstallString
+        DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
+        DeleteRegKey HKCU "${INSTALL_REGISTRY_KEY}"
+        ClearErrors
       ${EndIf}
+      Pop $1
+      Pop $0
+    FunctionEnd
 
-    ${EndIf}
+    ; Папка 1.x: после проверки «ULTIMA открыта» и до распаковки новой версии.
+    Function ultimaLegacyCleanup
+      ${If} $ultimaLegacy == "1"
+      ${AndIf} $ultimaLegacyDir != ""
+      ${AndIf} ${FileExists} "$ultimaLegacyDir\${APP_EXECUTABLE_FILENAME}"
+        Push $0
+        StrLen $0 $ultimaLegacyDir
+        ${If} $0 > 3
+          DetailPrint `Removing ULTIMA 1.x files from $ultimaLegacyDir`
+          SetOutPath $TEMP
+          RMDir /r "$ultimaLegacyDir"
+          ClearErrors
+        ${EndIf}
+        Pop $0
+      ${EndIf}
+    FunctionEnd
+
+    ; Невидимая страница после выбора папки: там установка уже решена (обычный интерфейс).
+    Function ultimaLegacyGuardPage
+      Call ultimaLegacyGuard
+      Abort
+    FunctionEnd
   !endif
-
 !macroend
 
-; ─── .onVerifyInstDir ─────────────────────────────────────────────────────
-Function .onVerifyInstDir
-  Push $0
-  Push $1
-  Push $2
-  Push $3
-  Push $4
-
-  StrCpy $0 $INSTDIR
-  StrLen $1 $0
-  ${If} $1 == 0
-    Goto verify_done
+; Без интерфейса страниц нет: проверка 1.x — сразу при запуске.
+!macro customInit
+  ${If} ${Silent}
+    Call ultimaLegacyGuard
   ${EndIf}
+!macroend
 
-  verify_strip:
-  ${If} $1 > 1
-    StrCpy $2 $0 1 -1
-    ${If} $2 == "\"
-      StrCpy $0 $0 -1
-      IntOp $1 $1 - 1
-      Goto verify_strip
-    ${EndIf}
+!macro customPageAfterChangeDir
+  Page custom ultimaLegacyGuardPage
+!macroend
+
+; Вместо штатной проверки результата деинсталлятора прошлой версии: то же самое, плюс папка 1.x.
+!macro customUnInstallCheck
+  ${If} ${Errors}
+    DetailPrint `Uninstall was not successful. Not able to launch uninstaller!`
+  ${ElseIf} $R0 != 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
+    DetailPrint `Uninstall was not successful. Uninstaller error code: $R0.`
+    SetErrorLevel 2
+    Quit
   ${EndIf}
+  Call ultimaLegacyCleanup
+!macroend
 
-  StrLen $2 "\${APP_FILENAME}"
-  ${If} $1 >= $2
-    IntOp $3 $1 - $2
-    StrCpy $4 $0 $2 $3
-    ${If} $4 == "\${APP_FILENAME}"
-      StrCpy $INSTDIR $0
-      Goto verify_done
-    ${EndIf}
-  ${EndIf}
-
-  ${If} $1 == 2
-    StrCpy $2 $0 1 1
-    ${If} $2 == ":"
-      StrCpy $INSTDIR "$0\${APP_FILENAME}"
-      Goto verify_done
-    ${EndIf}
-  ${EndIf}
-
-  StrCpy $INSTDIR $0
-
-  verify_done:
-  Pop $4
-  Pop $3
-  Pop $2
-  Pop $1
-  Pop $0
-FunctionEnd
-
-; ─── customInstall ────────────────────────────────────────────────────────
 !macro customInstall
-  ; Ensure desktop shortcut always exists (especially after silent auto-updates)
-  SetShellVarContext all
-  CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_FILENAME}.exe" "" "$INSTDIR\${APP_FILENAME}.exe" 0
-  SetShellVarContext current
-
-  WriteRegStr SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "BG3InstallDir" "$INSTDIR"
-  Delete "$INSTDIR\Uninstall.exe"
-  Rename "$INSTDIR\Uninstall ULTIMA.exe" "$INSTDIR\Uninstall.exe"
-  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
-  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayName" "ULTIMA"
-!macroend
-
-; ─── customUnWelcomePage ──────────────────────────────────────────────────
-!macro customUnWelcomePage
-  !insertmacro MUI_UNPAGE_WELCOME
-!macroend
-
-; ─── customUnInit ─────────────────────────────────────────────────────────
-!macro customUnInit
-  SectionSetText 0 "ULTIMA"
-!macroend
-
-; ─── customUnInstallSection ───────────────────────────────────────────────
-!macro customUnInstallSection
-  Section /o "un.Очистить сохранённые данные ULTIMA"
-    SetShellVarContext current
-    RMDir /r "$APPDATA\ULTIMA"
-    SetShellVarContext all
-  SectionEnd
-!macroend
-
-; ─── customUnInstall ──────────────────────────────────────────────────────
-!macro customUnInstall
-  SetRegView 64
-
-  ; ── 1. Убить процессы Ollama ──────────────────────────────────────────────
-  nsExec::ExecToLog 'taskkill /F /IM ollama.exe /T'
-  Pop $0
-  Push $R0
-  StrCpy $R0 "$TEMP\bg3_kill.ps1"
-  FileOpen $R1 "$R0" w
-  FileWrite $R1 "Get-Process | Where-Object { $$_.Name -like '*ollama*' } | Stop-Process -Force -ErrorAction SilentlyContinue$\r$\n"
-  FileClose $R1
-  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$TEMP\bg3_kill.ps1"'
-  Pop $0
-  Delete "$R0"
-  Pop $R0
-
-  ; ── 2. Запустить родной деинсталлятор Ollama (если есть) ─────────────────
-  Push $R0
-  Push $R1
-  Push $R2
-  StrCpy $R2 ""
-
-  StrCpy $R0 0
-  ollama_find_hklm:
-    EnumRegKey $R1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" $R0
-    StrCmp $R1 "" ollama_find_hkcu
-    ReadRegStr $R2 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$R1" "DisplayName"
-    StrCmp $R2 "Ollama" ollama_found_hklm
-    StrCpy $R2 ""
-    IntOp $R0 $R0 + 1
-    Goto ollama_find_hklm
-  ollama_found_hklm:
-    ReadRegStr $R2 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$R1" "UninstallString"
-    Goto ollama_exec
-
-  ollama_find_hkcu:
-  StrCpy $R0 0
-  ollama_find_hkcu_loop:
-    EnumRegKey $R1 HKCU "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" $R0
-    StrCmp $R1 "" ollama_exec
-    ReadRegStr $R2 HKCU "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$R1" "DisplayName"
-    StrCmp $R2 "Ollama" ollama_found_hkcu
-    StrCpy $R2 ""
-    IntOp $R0 $R0 + 1
-    Goto ollama_find_hkcu_loop
-  ollama_found_hkcu:
-    ReadRegStr $R2 HKCU "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$R1" "UninstallString"
-
-  ollama_exec:
-  ${If} $R2 != ""
-    StrCpy $R1 $R2 1
-    ${If} $R1 == '"'
-      ExecWait '$R2 /S'
-    ${Else}
-      ExecWait '"$R2" /S'
+  ${IfNot} ${isUpdated}
+    ${StdUtils.TestParameter} $R9 "no-start-menu-shortcut"
+    ${If} $R9 == "true"
+      WinShell::UninstShortcut "$newStartMenuLink"
+      Delete "$newStartMenuLink"
+      StrCpy $launchLink "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
     ${EndIf}
   ${EndIf}
+!macroend
 
-  Pop $R2
-  Pop $R1
-  Pop $R0
-
-  ; ── 3. Удалить файлы Ollama вручную ──────────────────────────────────────
-  RMDir /r "$LOCALAPPDATA\Programs\Ollama"
-  RMDir /r "$LOCALAPPDATA\ollama"
-  RMDir /r "$APPDATA\Ollama"
-  RMDir /r "$APPDATA\ollama"
-  RMDir /r "$APPDATA\ULTIMA\Ollama Core"
-  Delete "$TEMP\OllamaSetup.exe"
-
-  ; ── 4. Полная очистка реестра Ollama через .ps1 ───────────────────────────
-  Push $R0
-  StrCpy $R0 "$TEMP\bg3_regedit.ps1"
-  FileOpen $R1 "$R0" w
-  FileWrite $R1 "# Uninstall keys (by DisplayName or UninstallString containing 'ollama')$\r$\n"
-  FileWrite $R1 "$$paths = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')$\r$\n"
-  FileWrite $R1 "foreach ($$p in $$paths) {$\r$\n"
-  FileWrite $R1 "  if (!(Test-Path $$p)) { continue }$\r$\n"
-  FileWrite $R1 "  Get-ChildItem $$p -EA SilentlyContinue | ForEach-Object {$\r$\n"
-  FileWrite $R1 "    $$props = Get-ItemProperty $$_.PSPath -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "    if ($$props.DisplayName -like '*ollama*' -or $$props.UninstallString -like '*ollama*') {$\r$\n"
-  FileWrite $R1 "      Remove-Item $$_.PSPath -Recurse -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "    }$\r$\n"
-  FileWrite $R1 "  }$\r$\n"
-  FileWrite $R1 "}$\r$\n"
-  FileWrite $R1 "# Прямое удаление по известному GUID Ollama (Inno Setup _is1)$\r$\n"
-  FileWrite $R1 "$$guid = '{44E83376-CE68-45EB-8FC1-393500EB558C}_is1'$\r$\n"
-  FileWrite $R1 "Remove-Item -Path ('HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + $$guid) -Recurse -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "Remove-Item -Path ('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + $$guid) -Recurse -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "# SOFTWARE\Ollama, HKCR, Run$\r$\n"
-  FileWrite $R1 "Remove-Item 'HKLM:\SOFTWARE\Ollama' -Recurse -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "Remove-Item 'HKCU:\SOFTWARE\Ollama' -Recurse -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "Remove-Item 'HKCR:\ollama' -Recurse -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "Remove-ItemProperty 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Ollama' -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Ollama' -Force -EA SilentlyContinue$\r$\n"
-  FileWrite $R1 "# UFH\ARP — список ARP, очистить записи ollama$\r$\n"
-  FileWrite $R1 "$$arpPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\UFH\ARP'$\r$\n"
-  FileWrite $R1 "if (Test-Path $$arpPath) {$\r$\n"
-  FileWrite $R1 "  Get-ItemProperty $$arpPath -EA SilentlyContinue | ForEach-Object { $$_.PSObject.Properties } |$\r$\n"
-  FileWrite $R1 "  Where-Object { $$_.Value -like '*ollama*' -or $$_.Name -like '*ollama*' } |$\r$\n"
-  FileWrite $R1 "  ForEach-Object { Remove-ItemProperty -Path $$arpPath -Name $$_.Name -Force -EA SilentlyContinue }$\r$\n"
-  FileWrite $R1 "}$\r$\n"
-  FileClose $R1
-  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$TEMP\bg3_regedit.ps1"'
-  Pop $0
-  Delete "$R0"
-  Pop $R0
-
-  ; ── 5. Очистить UFH\SHC, NotifyIconSettings, MuiCache через .ps1 ─────────
-  Push $R0
-  StrCpy $R0 "$TEMP\bg3_cleanup.ps1"
-  FileOpen $R1 "$R0" w
-  FileWrite $R1 "$$shcPath = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\UFH\SHC'$\r$\n"
-  FileWrite $R1 "if (Test-Path $$shcPath) {$\r$\n"
-  FileWrite $R1 "  Get-Item $$shcPath | Select-Object -ExpandProperty Property | Where-Object {$\r$\n"
-  FileWrite $R1 "    (Get-ItemPropertyValue $$shcPath -Name $$_) -match 'ollama' } |$\r$\n"
-  FileWrite $R1 "  ForEach-Object { Remove-ItemProperty -Path $$shcPath -Name $$_ -Force -EA SilentlyContinue }$\r$\n"
-  FileWrite $R1 "}$\r$\n"
-  FileWrite $R1 "$$nicPath = 'HKCU:\Control Panel\NotifyIconSettings'$\r$\n"
-  FileWrite $R1 "if (Test-Path $$nicPath) {$\r$\n"
-  FileWrite $R1 "  Get-ChildItem $$nicPath -EA SilentlyContinue | ForEach-Object {$\r$\n"
-  FileWrite $R1 "    if ((Get-ItemProperty $$_.PSPath -EA SilentlyContinue).ExecutablePath -like '*ollama*') {$\r$\n"
-  FileWrite $R1 "      Remove-Item $$_.PSPath -Force -EA SilentlyContinue } }$\r$\n"
-  FileWrite $R1 "}$\r$\n"
-  FileWrite $R1 "$$muiPath = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache'$\r$\n"
-  FileWrite $R1 "if (Test-Path $$muiPath) {$\r$\n"
-  FileWrite $R1 "  Get-ItemProperty $$muiPath -EA SilentlyContinue | ForEach-Object { $$_.PSObject.Properties } |$\r$\n"
-  FileWrite $R1 "  Where-Object { $$_.Name -like '*ollama*' } |$\r$\n"
-  FileWrite $R1 "  ForEach-Object { Remove-ItemProperty -Path $$muiPath -Name $$_.Name -Force -EA SilentlyContinue }$\r$\n"
-  FileWrite $R1 "}$\r$\n"
-  FileClose $R1
-  nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$TEMP\bg3_cleanup.ps1"'
-  Pop $0
-  Delete "$R0"
-  Pop $R0
-
-  ; ── 6. Удалить реестровые записи ULTIMA ──────────────────────────────────
-  DeleteRegKey HKLM "${UNINSTALL_REGISTRY_KEY}"
-  DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
-  DeleteRegKey HKLM "${INSTALL_REGISTRY_KEY}"
-  DeleteRegKey HKCU "${INSTALL_REGISTRY_KEY}"
-
-  SetShellVarContext all
-  Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
-  Delete "$SMPROGRAMS\${PRODUCT_NAME}\*.lnk"
-  RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
-  Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
-  SetShellVarContext current
-  Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
-  Delete "$SMPROGRAMS\${PRODUCT_NAME}\*.lnk"
-  RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
-  Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
-
-  SetRegView default
-
-  ; ── 7. Удалить кеш обновлений electron-updater ───────────────────────────
-  SetShellVarContext current
-  RMDir /r "$LOCALAPPDATA\bg3-ultima-updater"
-  SetShellVarContext all
-
-  ; ── 8. Удалить папку установки ───────────────────────────────────────────
-  SetOutPath "$TEMP"
-  RMDir /r "$INSTDIR"
-
+!macro customUnInit
+  ${IfNot} ${Silent}
+    Push $0
+    Push $1
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "--classic" $1
+    ${If} ${Errors}
+    ${AndIf} ${FileExists} "$INSTDIR\resources\uninstall\ULTIMA-Uninstall.exe"
+      ClearErrors
+      Exec '"$INSTDIR\resources\uninstall\ULTIMA-Uninstall.exe" --uninstall "--dir=$INSTDIR"'
+      ${IfNot} ${Errors}
+        SetErrorLevel 0
+        Quit
+      ${EndIf}
+    ${EndIf}
+    ClearErrors
+    Pop $1
+    Pop $0
+  ${EndIf}
 !macroend

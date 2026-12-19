@@ -1,0 +1,114 @@
+/*
+ * Фон приложения (компонент Backdrop).
+ *   Минимализм: ровный графит со светом сверху.
+ *   Жидкое стекло: графитовый градиент и два мягких нейтральных пятна света, которые
+ *   медленно дрейфуют — стеклу есть что преломлять, но цвет не меняется от игры.
+ *   «Арт игры на фоне» (настройка): заранее размытый арт открытой игры и её цвета.
+ * Размытия на лету (backdrop-filter) здесь нет: сцена уже размыта в файле.
+ */
+@layer components {
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-scene);
+    pointer-events: none;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 70% at 50% -14%, rgb(255 255 255 / 0.05), transparent 62%),
+      rgb(var(--bg));
+  }
+  :where([data-theme='glass']) .backdrop {
+    background:
+      radial-gradient(120% 75% at 50% -18%, rgb(255 255 255 / 0.055), transparent 60%),
+      linear-gradient(to bottom, rgb(15 15 18), rgb(8 8 10));
+  }
+
+  .backdrop-scene {
+    position: absolute;
+    inset: -6%;
+    width: 112%;
+    height: 112%;
+    max-width: none;
+    object-fit: cover;
+    opacity: 0;
+    transform: scale(1.04);
+    transition:
+      opacity var(--dur-scene) var(--ease-standard),
+      transform 1600ms var(--ease-enter);
+  }
+  .backdrop-glow,
+  .backdrop-vignette {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity var(--dur-scene) var(--ease-standard);
+  }
+
+  :where([data-theme='glass']) .backdrop-scene[data-active] {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  :where([data-theme='glass']) .backdrop-glow[data-active] {
+    opacity: 1;
+  }
+  :where([data-theme='glass']) .backdrop-glow {
+    /* --glow-k ослабляет пятна: у графитовой сцены свет нейтральный и тихий. */
+    background:
+      radial-gradient(
+        55% 60% at 12% 8%,
+        rgb(var(--scene-tint) / calc(0.2 * var(--glow-k, 1))),
+        transparent 70%
+      ),
+      radial-gradient(
+        50% 55% at 92% 96%,
+        rgb(var(--scene-tint) / calc(0.13 * var(--glow-k, 1))),
+        transparent 70%
+      ),
+      radial-gradient(
+        40% 40% at 70% 20%,
+        rgb(var(--scene-tint-2) / calc(0.1 * var(--glow-k, 1))),
+        transparent 70%
+      );
+    animation: drift 60s ease-in-out infinite;
+  }
+  :where([data-theme='glass']) .backdrop-vignette {
+    opacity: 1;
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(0 0 0 / 0.25),
+        transparent 30%,
+        transparent 60%,
+        rgb(0 0 0 / 0.45)
+      ),
+      radial-gradient(130% 110% at 50% 35%, transparent 45%, rgb(0 0 0 / 0.5));
+  }
+  :root[data-motion='reduced'] .backdrop-glow {
+    animation: none;
+  }
+
+  /*
+   * Точечная сетка рабочей зоны (1.x PageBackground): точка 1 px через 24 px. Сверху
+   * (под вкладками) и снизу сетка растворяется, по краям гаснет. Это обычный фон без
+   * размытия, он прокручивается вместе с содержимым.
+   */
+  .dot-field {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(
+      circle,
+      rgb(255 255 255 / var(--dot-alpha, 0.075)) 1px,
+      transparent 1.5px
+    );
+    background-size: 24px 24px;
+    background-position: center 12px;
+    mask-image:
+      linear-gradient(to bottom, transparent, #000 72px, #000 70%, transparent),
+      radial-gradient(ellipse 85% 100% at 50% 40%, #000 45%, transparent 100%);
+    mask-composite: intersect;
+  }
+  :where([data-theme='glass']) .dot-field {
+    --dot-alpha: 0.065;
+  }
+}

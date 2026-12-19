@@ -1,0 +1,66 @@
+# Сборка установщика. appId, productName, имя пакета (package.json → name) и perMachine
+# совпадают с 1.x: от них зависят обновление поверх 1.x и папка данных пользователей.
+appId: com.anickon.bg3ultima
+productName: ULTIMA
+copyright: Copyright © 2026 ANICKON
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - package.json
+  - '!**/*.map'
+extraResources:
+  - from: resources
+    to: .
+  # Окно удаления (setup/, scripts/build-setup.mjs): его открывает деинсталлятор NSIS.
+  - from: out/setup/uninstall
+    to: uninstall
+asar: true
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  # Установщик NSIS: его скачивает автообновление, а ULTIMA-Setup-<версия>.exe (окно setup/,
+  # scripts/build-setup.mjs) запускает его без интерфейса. В выпуск — оба файла.
+  artifactName: ULTIMA-Update-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: true
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  # true, а не always: ярлык, который человек убрал (или не выбрал в окне установки),
+  # обновление не возвращает.
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ULTIMA
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  differentialPackage: true
+  multiLanguageInstaller: true
+  installerLanguages: [en_US, ru_RU]
+  language: '1049'
+  license: build/license_ru_RU.txt
+  uninstallDisplayName: ULTIMA
+  menuCategory: false
+  # Обновление поверх 1.x без её деинсталлятора, ярлык «Пуск» по выбору, окно удаления.
+  include: build/installer.nsh
+# Выпуски публикуются в https://github.com/ANICKONS/ULTIMA (решение владельца).
+# 1.x ищет обновления по старому адресу N1ko-Pro/BG3-ULTIMA и находит 2.0 здесь через
+# редирект GitHub; сама 2.0 ходит сюда напрямую (решение владельца, docs/plan.md).
+publish:
+  provider: github
+  owner: ANICKONS
+  repo: ULTIMA
+  releaseType: release

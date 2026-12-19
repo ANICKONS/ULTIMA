@@ -1,0 +1,275 @@
+/* ── Экран сборки ────────────────────────────────────────────────────
+ * Та же компоновка, что у редактора: панель инструментов сверху, колонка модов слева,
+ * таблица строк в центре и сверка выбранной строки справа. Поверхности нейтральные,
+ * строки без backdrop-filter: их тысячи, прокрутка должна идти 60 кадров. */
+@layer components {
+  .mp-topbar-side {
+    display: flex;
+    width: 300px;
+    flex: none;
+    align-items: center;
+    padding: 0 16px;
+    border-right: 1px solid var(--line-subtle);
+  }
+
+  /* ── Моды ──────────────────────────────────────────────────────── */
+  .mp-side {
+    display: flex;
+    width: 300px;
+    flex: none;
+    flex-direction: column;
+    border-right: 1px solid var(--line-subtle);
+    background-color: rgb(var(--surface-1) / 0.55);
+  }
+  .mp-category {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 4px 8px 4px 4px;
+    border-radius: 8px;
+    font-size: var(--text-overline);
+    line-height: var(--text-overline--line-height);
+    font-weight: 600;
+    letter-spacing: var(--text-overline--letter-spacing);
+    text-transform: uppercase;
+    color: rgb(var(--fg-3));
+    text-align: left;
+    transition: color var(--dur-fast) var(--ease-standard);
+  }
+  .mp-category:hover {
+    color: rgb(var(--fg));
+  }
+  .mp-category[aria-pressed='true'] {
+    color: rgb(var(--fg));
+  }
+  .mp-category-chevron {
+    flex: none;
+    transition: transform var(--dur-base) var(--ease-standard);
+  }
+  .mp-category[aria-expanded='true'] .mp-category-chevron {
+    transform: rotate(90deg);
+  }
+  .mp-mod {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 10px 8px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    text-align: left;
+    transition:
+      background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .mp-mod:hover {
+    background-color: rgb(255 255 255 / 0.05);
+  }
+  .mp-mod[aria-pressed='true'] {
+    border-color: var(--line);
+    background-color: rgb(var(--surface-3));
+  }
+  .mp-mod-bar {
+    height: 3px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background-color: rgb(255 255 255 / 0.07);
+  }
+  .mp-mod-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background-color: rgb(var(--success) / 0.75);
+  }
+  .mp-mod-queued {
+    flex: none;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgb(var(--warning));
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Строки ────────────────────────────────────────────────────── */
+  .mp-head,
+  .mp-row {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 14px;
+  }
+  .mp-head {
+    padding: 10px 12px 10px 8px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+    font-size: var(--text-overline);
+    line-height: var(--text-overline--line-height);
+    font-weight: 600;
+    letter-spacing: var(--text-overline--letter-spacing);
+    text-transform: uppercase;
+    color: rgb(var(--fg-2));
+  }
+  .mp-row {
+    width: 100%;
+    padding: 9px 12px 9px 8px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+    text-align: left;
+    transition:
+      border-color var(--dur-base) var(--ease-standard),
+      background-color var(--dur-base) var(--ease-standard);
+  }
+  .mp-row:hover {
+    border-color: var(--line);
+  }
+  .mp-row[aria-selected='true'] {
+    border-color: var(--line-focus);
+    background-color: rgb(var(--surface-2));
+  }
+  .mp-row-skeleton {
+    height: 58px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1) / 0.6);
+  }
+  .mp-dot {
+    width: 7px;
+    height: 7px;
+    margin: 7px auto 0;
+    border-radius: 9999px;
+    background-color: rgb(var(--fg-4));
+  }
+  .mp-dot[data-state='translated'],
+  .mp-dot[data-state='native'] {
+    background-color: rgb(var(--success) / 0.75);
+  }
+  .mp-dot[data-machine] {
+    background-color: rgb(var(--ai) / 0.85);
+  }
+  .mp-dot[data-state='changed'],
+  .mp-dot[data-state='stale'] {
+    background-color: rgb(var(--warning) / 0.9);
+  }
+  .mp-dot[data-state='failed'] {
+    background-color: rgb(var(--danger));
+  }
+  .mp-text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: rgb(var(--fg));
+  }
+  .mp-text[data-dim] {
+    color: rgb(var(--fg-3));
+  }
+  .mp-tag {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 0 5px;
+    border: 1px solid currentColor;
+    border-radius: 5px;
+    font-size: 10px;
+    line-height: 15px;
+    font-weight: 600;
+    text-transform: uppercase;
+    vertical-align: 1px;
+    opacity: 0.85;
+  }
+
+  /* ── Строки с полем перевода (как в редакторе проекта) ───────── */
+  .mp-edit-head,
+  .mp-edit-row {
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) 120px;
+  }
+  .mp-edit-row .row-number {
+    justify-content: center;
+    padding-right: 0;
+  }
+  .mp-edit-row .mp-dot {
+    margin: 0;
+  }
+  .mp-edit-row[aria-selected='true'] {
+    border-color: var(--line-focus);
+    background-color: rgb(var(--surface-2));
+  }
+  /* Перевод мода, который ещё не правили, — приглушённо. */
+  .mp-edit-row .string-field[data-dim] .string-field-layer {
+    color: rgb(var(--fg-3));
+  }
+
+  /* ── Изменения ревизии ────────────────────────────────────────── */
+  .mp-dot[data-kind='added'] {
+    background-color: rgb(var(--success) / 0.8);
+  }
+  .mp-dot[data-kind='changed'] {
+    background-color: rgb(var(--warning) / 0.9);
+  }
+  .mp-dot[data-kind='removed'] {
+    background-color: rgb(var(--danger) / 0.85);
+  }
+  /* Слова «было → стало»: фон, а не жирность — подсветка не двигает строки. */
+  .diff-add {
+    border-radius: 3px;
+    background-color: rgb(var(--success) / 0.18);
+    color: color-mix(in oklab, rgb(var(--success)) 70%, white);
+  }
+  .diff-del {
+    border-radius: 3px;
+    background-color: rgb(var(--danger) / 0.16);
+    color: color-mix(in oklab, rgb(var(--danger)) 70%, white);
+    text-decoration: line-through;
+    text-decoration-color: rgb(var(--danger) / 0.6);
+  }
+
+  /* ── Сверка строки ─────────────────────────────────────────────── */
+  .mp-detail {
+    display: flex;
+    width: 380px;
+    flex: none;
+    flex-direction: column;
+    border-left: 1px solid var(--line-subtle);
+    background-color: rgb(var(--surface-1) / 0.55);
+  }
+  .mp-block {
+    padding: 11px 13px 12px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+  }
+  .mp-block[data-tone='warning'] {
+    border-color: rgb(var(--warning) / 0.3);
+  }
+  .mp-block[data-tone='danger'] {
+    border-color: rgb(var(--danger) / 0.3);
+  }
+  .mp-block-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: var(--text-overline);
+    line-height: var(--text-overline--line-height);
+    font-weight: 600;
+    letter-spacing: var(--text-overline--letter-spacing);
+    text-transform: uppercase;
+    color: rgb(var(--fg-3));
+  }
+  .mp-block-text {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: rgb(var(--fg));
+    user-select: text;
+  }
+  .mp-block-text[data-dim] {
+    color: rgb(var(--fg-2));
+  }
+}

@@ -1,0 +1,76 @@
+/* Искра (design/primitives/Iskra.tsx): парит, моргает, кольцо медленно вращается; думая —
+ * быстрее и с пульсирующими «мыслями». Новое лицо проявляется. */
+@layer components {
+  .iskra {
+    flex: none;
+    overflow: visible;
+  }
+  .iskra-float {
+    transform-origin: 60px 60px;
+    animation: iskra-float 4s ease-in-out infinite;
+  }
+  @keyframes iskra-float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-3px);
+    }
+  }
+  .iskra-ring {
+    transform-origin: 60px 60px;
+    animation: spin 24s linear infinite;
+  }
+  .iskra[data-mood='think'] .iskra-ring {
+    animation-duration: 6s;
+  }
+  .iskra-blink {
+    transform-origin: 60px 59px;
+    animation: iskra-blink 5s infinite;
+  }
+  @keyframes iskra-blink {
+    0%,
+    93%,
+    100% {
+      transform: scaleY(1);
+    }
+    96% {
+      transform: scaleY(0.1);
+    }
+  }
+  .iskra-dots circle {
+    animation: iskra-dot 1.4s ease-in-out infinite;
+  }
+  .iskra-dots circle:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .iskra-dots circle:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+  @keyframes iskra-dot {
+    50% {
+      opacity: 0.15;
+    }
+  }
+  .iskra-face {
+    animation: fade-in var(--dur-base) var(--ease-standard);
+  }
+  /* Нажали или поздравляет: подпрыгивает. */
+  .iskra-hop {
+    animation: iskra-hop 520ms var(--ease-spring);
+  }
+  @keyframes iskra-hop {
+    30% {
+      transform: translateY(-6px) scale(1.06) rotate(-5deg);
+    }
+    65% {
+      transform: translateY(0) scale(0.97) rotate(2deg);
+    }
+  }
+
+  :root[data-motion='reduced']
+    :is(.iskra-float, .iskra-ring, .iskra-blink, .iskra-dots circle, .iskra-face, .iskra-hop) {
+    animation: none;
+  }
+}

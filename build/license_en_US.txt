@@ -1,8 +1,8 @@
-﻿BG3 ULTIMA — END USER LICENSE AGREEMENT
+﻿ULTIMA — END USER LICENSE AGREEMENT
 Copyright (c) 2026 ANICKON. All rights reserved.
 
 1. ACCEPTANCE OF TERMS
-By installing, copying, or otherwise using the BG3 ULTIMA software ("Software"),
+By installing, copying, or otherwise using the ULTIMA software ("Software"),
 you agree to be bound by the terms of this License Agreement. If you do not
 agree to these terms, do not install or use the Software.
 
@@ -10,14 +10,17 @@ agree to these terms, do not install or use the Software.
 The developer grants you a personal, non-exclusive, non-transferable license
 to install and use the Software on any number of devices that you personally
 own or control, solely for your own non-commercial purposes related to
-creating, editing, or managing Baldur's Gate 3 mod localizations.
+creating, editing, or managing mod localizations for the supported games:
+Baldur's Gate 3, My Summer Car and other games added to the Software later.
 
 3. INTELLECTUAL PROPERTY
 The Software, including its source code, user interface, dictionaries, and
 associated assets, is the intellectual property of ANICKON and is protected
-by copyright law and international treaties. Baldur's Gate 3 is a trademark
-of Larian Studios. BG3 ULTIMA is an independent fan project and is not
-affiliated with, endorsed by, or sponsored by Larian Studios.
+by copyright law and international treaties. Game titles are trademarks of
+their respective owners: Baldur's Gate 3 of Larian Studios, My Summer Car of
+Amistech Games. ULTIMA is an independent fan project and is not affiliated
+with, endorsed by, or sponsored by the developers or publishers of these
+games.
 
 4. PERMITTED USE
 You may:
@@ -41,15 +44,15 @@ services is subject to their respective terms and privacy policies. The
 developer is not responsible for third-party availability or content.
 
 7. USER DATA
-The Software stores its configuration, glossary, and project data locally on
-your device, typically under %APPDATA%\BG3 ULTIMA. No personal data is sent
-to the developer without your explicit action (for example, signing in via
-Discord). You are responsible for backing up your own project files.
+The Software stores its configuration, dictionaries, and project data
+locally on your device, typically under %APPDATA%\ULTIMA. No personal data
+is sent to the developer without your explicit action (for example, signing
+in via Discord). You are responsible for backing up your own project files.
 
 8. UPDATES
 The Software may check for and install updates automatically from the
-official GitHub release channel. You may disable automatic updates in the
-application settings at any time.
+official GitHub release channel (github.com/ANICKONS/ULTIMA). You may
+disable automatic updates in the application settings at any time.
 
 9. DISCLAIMER OF WARRANTIES
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR

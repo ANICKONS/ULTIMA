@@ -1,0 +1,398 @@
+/*
+ * Материалы — из чего сделаны поверхности. Компонент выбирает материал (`mat-plate`),
+ * а как он выглядит, решает тема. Правила стекла идут через :where(), поэтому их
+ * специфичность — один класс: утилиты Tailwind на элементе по-прежнему главнее.
+ *
+ * Правило «призрака» (баг 1.x, docs/design.md): backdrop-filter и filter: blur нельзя
+ * на элементах, которые меняются при наведении, нажатии или прокрутке. Сильное размытие
+ * есть у плавающих слоёв (поповер, окно, подложка окна, тост), лёгкое матовое
+ * (--frost-blur) — у неподвижных пластин и подложек. Если пластина меняется при
+ * наведении, размытие переезжает на её неподвижный дочерний слой (.frost-layer).
+ */
+
+@property --rim-hi {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.2;
+}
+@property --rim-lo {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.04;
+}
+
+[data-theme='glass'] {
+  --gloss: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 0.065),
+    rgb(255 255 255 / 0.02) 38%,
+    transparent 60%,
+    rgb(255 255 255 / 0.03)
+  );
+  --glass-depth: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 -1px 0 rgb(0 0 0 / 0.3);
+}
+
+@layer components {
+  /* ── Хром: заголовок окна, тулбары, боковые панели ───────────────── */
+  .mat-chrome {
+    background-color: rgb(var(--surface-1));
+    border-color: var(--line-subtle);
+  }
+
+  /* ── Пластина: карточки, панели, группы ──────────────────────────────
+   * Матовая: полупрозрачная заливка и лёгкое размытие (--frost-blur), сквозь пластину
+   * чуть видна размытая точечная сетка рабочей зоны или арт игры. */
+  .mat-plate {
+    position: relative;
+    isolation: isolate;
+    background-color: rgb(var(--surface-2) / var(--plate-fill));
+    -webkit-backdrop-filter: blur(var(--frost-blur));
+    backdrop-filter: blur(var(--frost-blur));
+    border: 1px solid var(--line-plate);
+    border-radius: var(--r-card);
+    box-shadow: var(--shadow-plate);
+  }
+  /* Интерактивная пластина меняется при наведении, поэтому размытия на ней самой нет
+   * (правило «призрака»): его даёт неподвижный дочерний слой `.frost-layer.frost-blur`
+   * без заливки. Заливка и подсветка наведения остаются на самой пластине, под слоем. */
+  .mat-plate.mat-interactive {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Блик 1 px по верхней кромке — подпись 1.x на каждой поверхности. */
+  :is(.mat-plate, .mat-popover, .mat-window, .glint)::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 8%;
+    right: 8%;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / var(--glint)), transparent);
+    z-index: 1;
+  }
+
+  /* Плашка внутри пластины: иконка-сквиркл, дорожка сегментов, значение. */
+  .mat-raised {
+    background-color: rgb(var(--surface-3));
+    border: 1px solid var(--line);
+  }
+
+  /* Пустое место: «не задано», зона перетаскивания. */
+  .mat-well {
+    border: 1px dashed var(--line-hover);
+    background-color: rgb(var(--surface-1) / 0.6);
+  }
+
+  .mat-field {
+    background-color: rgb(var(--surface-3));
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    color: rgb(var(--fg));
+    transition:
+      border-color var(--dur-base) var(--ease-standard),
+      background-color var(--dur-base) var(--ease-standard),
+      box-shadow var(--dur-base) var(--ease-standard);
+  }
+  .mat-field::placeholder {
+    color: rgb(var(--fg-4));
+  }
+  .mat-field:hover:not(:focus-within, :focus) {
+    border-color: var(--line-hover);
+  }
+  .mat-field:is(:focus, :focus-within) {
+    outline: none;
+    border-color: var(--line-focus);
+    background-color: rgb(var(--surface-4));
+    box-shadow: 0 0 0 3px rgb(255 255 255 / 0.06);
+  }
+
+  /* ── Плавающие слои: размытие разрешено ─────────────────────────── */
+  .mat-popover {
+    position: relative;
+    isolation: isolate;
+    background-color: rgb(var(--surface-2) / 0.9);
+    -webkit-backdrop-filter: blur(28px) saturate(1.25);
+    backdrop-filter: blur(28px) saturate(1.25);
+    border: 1px solid var(--line);
+    border-radius: var(--r-pop);
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* Парящее окно: тёмное стекло поверх затемнённого центра (1.x ModalCore). Почти цвета
+   * фона приложения, чтобы матовые строки внутри читались как в рабочей зоне. */
+  .mat-window {
+    position: relative;
+    isolation: isolate;
+    background-color: rgb(var(--bg) / 0.92);
+    -webkit-backdrop-filter: blur(36px) saturate(1.2);
+    backdrop-filter: blur(36px) saturate(1.2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-window);
+    box-shadow: var(--shadow-window);
+    --glint: 0.16;
+  }
+
+  /* Подложка окна — «прожектор» 1.x: центр затемнён, края экрана видны. */
+  .mat-overlay {
+    background: radial-gradient(
+      ellipse 62% 70% at 50% 50%,
+      rgb(0 0 0 / 0.82) 0%,
+      rgb(0 0 0 / 0.78) 30%,
+      rgb(0 0 0 / 0.4) 64%,
+      rgb(0 0 0 / 0.18) 88%
+    );
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  /*
+   * Стеклянная кнопка поверх арта (шапка игры): «Вернуться в хаб», интеграция.
+   * Размытие — на отдельном неподвижном слое `.chip-glass-layer`, наведение — на соседнем
+   * слое `.chip-glass-hover` (только opacity). Сам размытый слой при наведении не
+   * меняется: так соблюдается правило «призрака».
+   */
+  .chip-glass {
+    position: relative;
+    isolation: isolate;
+  }
+  .chip-glass-layer {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    border-radius: inherit;
+    pointer-events: none;
+    background-color: rgb(var(--surface-1) / 0.58);
+    border: 1px solid rgb(255 255 255 / 0.11);
+    -webkit-backdrop-filter: blur(22px) saturate(1.35);
+    backdrop-filter: blur(22px) saturate(1.35);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      0 10px 28px -12px rgb(0 0 0 / 0.7);
+  }
+  .chip-glass-hover {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.04));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease-standard);
+  }
+  .chip-glass:is(:hover, :focus-visible, [aria-expanded='true']) > .chip-glass-hover {
+    opacity: 1;
+  }
+
+  /*
+   * Раскрывающаяся стеклянная кнопка («Вернуться в хаб»): сквиркл 44 px, при наведении
+   * подпись выезжает справа. Ширину меняет только колонка подписи (grid 0fr → 1fr),
+   * кнопка обрезает содержимое. Размытый слой при этом неподвижен: он прижат к левому
+   * краю и шире любой раскрытой кнопки. Кромку рисует отдельное кольцо без размытия,
+   * которое растёт вместе с кнопкой.
+   */
+  .chip-expand {
+    overflow: hidden;
+    box-shadow: 0 10px 28px -12px rgb(0 0 0 / 0.7);
+  }
+  .chip-expand > .chip-glass-layer {
+    right: auto;
+    width: 360px;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .chip-expand-ring {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.11),
+      inset 0 1px 0 rgb(255 255 255 / 0.1);
+  }
+  /* Раскрытие и сворачивание — одной плавной кривой без резкого старта (--ease-fluid),
+   * в обе стороны одинаково. Подпись проявляется, когда кнопка уже наполовину раскрыта,
+   * и гаснет раньше, чем кнопка свернётся. Значки и подпись держат свой слой
+   * (will-change): иначе в начале и в конце перехода они сдвигались на долю пикселя. */
+  .chip-expand-label {
+    display: grid;
+    grid-template-columns: 0fr;
+    transition: grid-template-columns var(--dur-morph) var(--ease-fluid);
+  }
+  .chip-expand-label > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    will-change: opacity;
+    transition: opacity var(--dur-fast) var(--ease-standard);
+  }
+  .chip-expand:is(:hover, :focus-visible) .chip-expand-label {
+    grid-template-columns: 1fr;
+  }
+  .chip-expand:is(:hover, :focus-visible) .chip-expand-label > span {
+    opacity: 1;
+    transition: opacity var(--dur-slow) var(--ease-standard) 120ms;
+  }
+
+  .chip-expand-icon {
+    position: absolute;
+    will-change: opacity, transform;
+    transition:
+      opacity var(--dur-slow) var(--ease-standard),
+      transform var(--dur-morph) var(--ease-fluid);
+  }
+  .chip-expand-icon[data-icon='active'],
+  .chip-expand:is(:hover, :focus-visible) .chip-expand-icon[data-icon='rest'] {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  .chip-expand:is(:hover, :focus-visible) .chip-expand-icon[data-icon='active'] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .mat-tooltip {
+    background-color: rgb(var(--surface-4));
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* ── Интерактивная пластина ──────────────────────────────────────── */
+  .mat-interactive {
+    transition:
+      border-color var(--dur-base) var(--ease-standard),
+      background-color var(--dur-base) var(--ease-standard),
+      box-shadow var(--dur-slow) var(--ease-standard);
+  }
+  .mat-interactive:hover,
+  .tilt-host:hover > .mat-interactive {
+    border-color: var(--line-hover);
+    background-color: rgb(var(--surface-3) / calc(var(--plate-fill) + 0.15));
+  }
+
+  /* ════════════════ Жидкое стекло ════════════════ */
+
+  :where([data-theme='glass']) .mat-chrome {
+    background-color: rgb(var(--glass-strong) / 0.72);
+    border-color: rgb(255 255 255 / 0.06);
+  }
+
+  :where([data-theme='glass']) :is(.mat-plate, .mat-window, .mat-popover) {
+    background-image: var(--gloss);
+  }
+  :where([data-theme='glass']) .mat-plate {
+    background-color: rgb(var(--glass) / var(--plate-fill));
+    border-color: transparent;
+    background-clip: padding-box;
+    box-shadow: var(--glass-depth), var(--shadow-plate);
+  }
+  :where([data-theme='glass']) .mat-window {
+    background-color: rgb(var(--glass-strong) / 0.84);
+    -webkit-backdrop-filter: blur(48px) saturate(1.45);
+    backdrop-filter: blur(48px) saturate(1.45);
+    border-color: transparent;
+    box-shadow: var(--glass-depth), var(--shadow-window);
+    --glint: 0.24;
+  }
+  :where([data-theme='glass']) .mat-popover {
+    background-color: rgb(var(--glass) / 0.8);
+    -webkit-backdrop-filter: blur(40px) saturate(1.35);
+    backdrop-filter: blur(40px) saturate(1.35);
+    border-color: transparent;
+    box-shadow: var(--glass-depth), var(--shadow-pop);
+  }
+
+  /* Кромка стекла: градиентное кольцо 1 px (свет сверху слева), рисуется маской. */
+  :where([data-theme='glass']) :is(.mat-plate, .mat-window, .mat-popover)::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      140deg,
+      rgb(255 255 255 / var(--rim-hi)),
+      rgb(255 255 255 / 0.07) 34%,
+      rgb(255 255 255 / var(--rim-lo)) 66%,
+      rgb(255 255 255 / 0.1)
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    transition:
+      --rim-hi var(--dur-slow) var(--ease-standard),
+      --rim-lo var(--dur-slow) var(--ease-standard);
+    z-index: 1;
+  }
+
+  :where([data-theme='glass']) .mat-raised {
+    background-color: rgb(255 255 255 / 0.045);
+    border-color: rgb(255 255 255 / 0.08);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  }
+  :where([data-theme='glass']) .mat-well {
+    background-color: rgb(var(--glass) / 0.4);
+    border-color: rgb(255 255 255 / 0.14);
+  }
+  :where([data-theme='glass']) .mat-field {
+    background-color: rgb(0 0 0 / 0.28);
+    border-color: rgb(255 255 255 / 0.09);
+  }
+  :where([data-theme='glass']) .mat-field:is(:focus, :focus-within) {
+    background-color: rgb(0 0 0 / 0.36);
+  }
+
+  /*
+   * Матовая подложка для того, что не пластина: зона открытия мода, подпись-пилюля
+   * «Недавние проекты». То же размытие, что у пластин, заливка чуть прозрачнее. Правила
+   * в конце файла: эта заливка главнее заливки mat-raised / mat-well.
+   * Сам элемент с размытием не должен меняться при наведении (правило «призрака»).
+   * Если меняется, размытие выносится на неподвижный дочерний слой `.frost-layer`.
+   */
+  .mat-frost {
+    background-color: rgb(var(--surface-1) / var(--frost-fill));
+    -webkit-backdrop-filter: blur(var(--frost-blur));
+    backdrop-filter: blur(var(--frost-blur));
+  }
+  :where([data-theme='glass']) .mat-frost {
+    background-color: rgb(var(--glass) / var(--frost-fill));
+  }
+  .frost-layer {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  /* Только размытие, без заливки: для интерактивной пластины. */
+  .frost-blur {
+    -webkit-backdrop-filter: blur(var(--frost-blur));
+    backdrop-filter: blur(var(--frost-blur));
+  }
+
+  :where([data-theme='glass']) :is(.mat-interactive:hover, .tilt-host:hover > .mat-interactive) {
+    background-color: rgb(var(--glass) / calc(var(--plate-fill) + 0.18));
+    border-color: transparent;
+    box-shadow:
+      var(--glass-depth),
+      0 18px 40px -16px rgb(0 0 0 / 0.65);
+    --rim-hi: 0.42;
+    --rim-lo: 0.1;
+    --glint: 0.3;
+  }
+}
+
+/* Заголовок окна чернее рабочей области, как в 1.x: окно приложения начинается с полосы.
+ * Непрозрачный в обеих темах: сквозь полупрозрачную полосу в «Жидком стекле» проступали
+ * пятна света фона (круглые градиенты Backdrop) серыми ореолами. */
+.titlebar {
+  background-color: rgb(4 4 5);
+  border-color: rgb(255 255 255 / 0.06);
+}
