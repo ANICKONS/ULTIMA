@@ -1,133 +1,80 @@
 {
   "name": "bg3-ultima",
+  "productName": "ULTIMA",
+  "version": "2.0.0",
   "private": true,
-  "version": "1.2.3",
-  "description": "ULTIMA — a desktop toolkit for Baldur's Gate 3 mod localization and translation.",
+  "description": "ULTIMA — перевод модов для игр: Baldur's Gate 3, My Summer Car и других.",
   "author": {
     "name": "ANICKON",
-    "url": "https://github.com/N1ko-Pro"
+    "url": "https://github.com/ANICKONS"
   },
-  "main": "dist-electron/main.js",
+  "homepage": "https://github.com/ANICKONS/ULTIMA",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ANICKONS/ULTIMA.git"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "main": "out/main/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "lint": "eslint .",
-    "preview": "vite preview",
-    "test": "node Backend/tests/markup.test.js && node Backend/tests/translationData.test.js && node Backend/tests/mscTranslationTable.test.js && node Backend/tests/mscAssemblyName.test.js && node Backend/tests/mscGamePath.test.js && node Backend/tests/mscPackManager.test.js && node Backend/tests/modpackCore.test.js && node Backend/tests/modpackPack.test.js && node Backend/tests/bg3TranslationLayout.test.js",
-    "test:llm": "node Backend/tests/llm_live.js",
-    "dist": "vite build && electron-builder --win --x64",
-    "dist:dir": "vite build && electron-builder --win --x64 --dir",
-    "release": "node scripts/release.js",
-    "release:tool": "node scripts/release-tool.js"
+    "dev": "electron-vite dev --watch",
+    "dev:web": "vite --config vite.web.config.mts",
+    "build": "electron-vite build",
+    "build:web": "vite build --config vite.web.config.mts",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "assets": "node scripts/build-assets.mjs",
+    "eval": "electron-vite build && node scripts/eval.mjs",
+    "dist": "electron-vite build && node scripts/build-setup.mjs uninstaller && electron-builder --win --x64 && node scripts/build-setup.mjs setup",
+    "dist:dir": "electron-vite build && node scripts/build-setup.mjs uninstaller && electron-builder --win --x64 --dir",
+    "setup:test": "electron-vite build && node scripts/build-setup.mjs test",
+    "postinstall": "node node_modules/electron/install.js"
   },
   "dependencies": {
-    "@vitalets/google-translate-api": "^9.2.1",
-    "adm-zip": "^0.5.17",
-    "electron-updater": "^6.8.3",
-    "google-translate-api-x": "^10.7.2",
-    "lucide-react": "^1.7.0",
-    "node-unrar-js": "^2.0.2",
-    "proxy-agent": "^8.0.1",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "react-virtuoso": "^4.18.4",
-    "xml2js": "^0.6.2"
+    "@fontsource-variable/onest": "^5.3.2",
+    "@tanstack/react-virtual": "^3.14.33",
+    "electron-log": "5.4.4",
+    "electron-updater": "6.8.12",
+    "node-unrar-js": "^2.0.2"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.4",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.1",
-    "autoprefixer": "^10.4.27",
-    "electron": "^41.1.1",
-    "electron-builder": "^26.8.1",
-    "esbuild": "^0.28.1",
-    "eslint": "^9.39.4",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.5.2",
-    "globals": "^17.4.0",
-    "postcss": "^8.5.8",
-    "tailwindcss": "^3.4.19",
-    "vite": "^8.0.4",
-    "vite-plugin-electron": "^0.29.1"
-  },
-  "build": {
-    "appId": "com.anickon.bg3ultima",
-    "productName": "ULTIMA",
-    "copyright": "Copyright © 2026 ANICKON",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*",
-      "Backend/config/**/*",
-      "tools/BG3/**/*",
-      "package.json",
-      "!node_modules/**/{test,__tests__,tests,example,examples,docs}/**",
-      "!**/*.{md,map,ts,tsx}",
-      "!**/{.DS_Store,.git,.gitignore,.eslintrc,.prettierrc}"
-    ],
-    "extraResources": [
-      {
-        "from": "Backend/config",
-        "to": "config",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "Glossary",
-        "to": "glossary",
-        "filter": [
-          "glossary_default.json"
-        ]
-      }
-    ],
-    "asar": true,
-    "asarUnpack": [
-      "tools/BG3/**/*"
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.ico",
-      "artifactName": "ULTIMA-Setup-${version}.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": true,
-      "allowElevation": true,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": "always",
-      "createStartMenuShortcut": true,
-      "shortcutName": "ULTIMA",
-      "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false,
-      "differentialPackage": true,
-      "multiLanguageInstaller": true,
-      "installerLanguages": [
-        "en_US",
-        "ru_RU"
-      ],
-      "language": "1049",
-      "include": "build/installer.nsh",
-      "uninstallDisplayName": "ULTIMA",
-      "menuCategory": false
-    },
-    "publish": {
-      "provider": "github",
-      "owner": "N1ko-Pro",
-      "repo": "BG3-ULTIMA",
-      "releaseType": "release",
-      "publishAutoUpdate": true
-    }
+    "@eslint/js": "10.0.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/yauzl": "3.4.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "globals": "17.15.0",
+    "lucide-react": "1.89.0",
+    "prettier": "3.10.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-virtuoso": "4.18.24",
+    "sharp": "0.35.6",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "undici": "8.14.1",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
   }
 }

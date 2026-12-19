@@ -1,0 +1,692 @@
+/*
+ * Элементы управления. Оттенок задаётся классом `.tone-*` (переменная --tone), вариант —
+ * классом кнопки. Так кнопки 1.x с цветными оттенками (Сохранить — изумруд, Упаковать —
+ * синий, Удалить — красный) собираются из одного рецепта.
+ */
+@layer components {
+  .tone-neutral {
+    --tone: var(--fg);
+  }
+  .tone-success {
+    --tone: var(--success);
+  }
+  .tone-info {
+    --tone: var(--info);
+  }
+  .tone-warning {
+    --tone: var(--warning);
+  }
+  .tone-danger {
+    --tone: var(--danger);
+  }
+  .tone-ai {
+    --tone: var(--ai);
+  }
+  .tone-game {
+    --tone: var(--game);
+  }
+  .tone-discord {
+    --tone: var(--discord);
+  }
+  .tone-boosty {
+    --tone: var(--boosty);
+  }
+
+  /* ── Кнопки ──────────────────────────────────────────────────────── */
+  .btn {
+    --btn-h: 34px;
+    --btn-px: 14px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: var(--btn-h);
+    padding-inline: var(--btn-px);
+    border-radius: var(--r-control);
+    border: 1px solid transparent;
+    font-size: var(--text-body);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    user-select: none;
+    color: rgb(var(--fg));
+    transition:
+      background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard),
+      box-shadow var(--dur-base) var(--ease-standard),
+      transform var(--dur-fast) var(--ease-standard),
+      opacity var(--dur-fast) var(--ease-standard);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn > svg {
+    flex: none;
+    transition: transform var(--dur-base) var(--ease-enter);
+  }
+
+  .btn-sm {
+    --btn-h: 28px;
+    --btn-px: 10px;
+    gap: 6px;
+    font-size: var(--text-label);
+  }
+  .btn-lg {
+    --btn-h: 40px;
+    --btn-px: 18px;
+  }
+  .btn-xl {
+    --btn-h: 48px;
+    --btn-px: 22px;
+    font-size: var(--text-body-lg);
+    font-weight: 600;
+    border-radius: calc(var(--r-control) + 4px);
+  }
+  .btn-icon {
+    --btn-px: 0;
+    width: var(--btn-h);
+  }
+
+  /* Белая основная кнопка 1.x («Вернуться к проектам»). */
+  .btn-primary {
+    background-color: rgb(244 244 246);
+    color: rgb(14 14 16);
+    font-weight: 600;
+    box-shadow: 0 2px 16px rgb(255 255 255 / 0.08);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: rgb(255 255 255);
+    box-shadow: 0 6px 28px rgb(255 255 255 / 0.14);
+  }
+
+  .btn-secondary {
+    background-color: rgb(255 255 255 / 0.05);
+    border-color: var(--line);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background-color: rgb(255 255 255 / 0.09);
+    border-color: var(--line-strong);
+  }
+
+  .btn-ghost {
+    color: rgb(var(--fg-2));
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background-color: rgb(255 255 255 / 0.07);
+    color: rgb(var(--fg));
+  }
+
+  /* Тонированная: заливка и рамка оттенка, свечение при наведении (1.x). */
+  .btn-tinted {
+    background-color: rgb(var(--tone) / 0.1);
+    border-color: rgb(var(--tone) / 0.26);
+    color: color-mix(in oklab, rgb(var(--tone)) 55%, white);
+  }
+  .btn-tinted:hover:not(:disabled) {
+    background-color: rgb(var(--tone) / 0.17);
+    border-color: rgb(var(--tone) / 0.42);
+    box-shadow: 0 0 22px rgb(var(--tone) / 0.2);
+  }
+
+  /* Сплошная в цвете оттенка: вход через Discord. */
+  .btn-solid {
+    background-color: rgb(var(--tone));
+    color: white;
+    font-weight: 600;
+    box-shadow: 0 6px 24px -6px rgb(var(--tone) / 0.6);
+  }
+  .btn-solid:hover:not(:disabled) {
+    background-color: color-mix(in oklab, rgb(var(--tone)) 88%, white);
+    box-shadow: 0 10px 32px -6px rgb(var(--tone) / 0.75);
+  }
+
+  /* Иконка внутри кнопки окрашивается в оттенок при наведении (кнопки тулбара 1.x). */
+  .btn-hover-tone:hover:not(:disabled) {
+    color: color-mix(in oklab, rgb(var(--tone)) 60%, white);
+    border-color: rgb(var(--tone) / 0.35);
+    background-color: rgb(var(--tone) / 0.1);
+  }
+
+  :where([data-theme='glass']) .btn-primary {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.8),
+      0 8px 30px -8px rgb(255 255 255 / 0.35);
+  }
+  :where([data-theme='glass']) .btn-secondary {
+    background-color: rgb(255 255 255 / 0.06);
+    border-color: rgb(255 255 255 / 0.1);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  /* Матовое стекло, как «Прогресс перевода»: кнопка поверх прокручиваемого текста («К концу»
+   * в соглашении). Размытие и заливка — на неподвижном слое `.frost-layer.mat-frost` внутри
+   * (правило «призрака»); при наведении меняется только рамка. */
+  .btn-frost {
+    isolation: isolate;
+    border-color: rgb(255 255 255 / 0.1);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / var(--glint)),
+      0 6px 20px -6px rgb(0 0 0 / 0.55);
+  }
+  .btn-frost:hover:not(:disabled) {
+    border-color: var(--line-strong);
+  }
+
+  /* ── Переключатель ───────────────────────────────────────────────── */
+  .switch {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    flex: none;
+    border-radius: 9999px;
+    background-color: rgb(255 255 255 / 0.1);
+    border: 1px solid var(--line);
+    transition:
+      background-color var(--dur-base) var(--ease-standard),
+      border-color var(--dur-base) var(--ease-standard);
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background-color: rgb(var(--fg-2));
+    transition:
+      transform var(--dur-slow) var(--ease-spring),
+      background-color var(--dur-base) var(--ease-standard);
+  }
+  .switch[aria-checked='true'] {
+    background-color: rgb(var(--success) / 0.75);
+    border-color: rgb(var(--success) / 0.6);
+  }
+  .switch[aria-checked='true']::after {
+    transform: translateX(16px);
+    background-color: white;
+  }
+
+  /* ── Сегменты: ползунок едет к выбранному пункту ─────────────────── */
+  .segmented {
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding: 3px;
+    gap: 2px;
+    border-radius: calc(var(--r-control) + 3px);
+  }
+  .segmented-thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    border-radius: var(--r-control);
+    background-color: rgb(255 255 255 / 0.1);
+    border: 1px solid var(--line-strong);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    transition:
+      transform var(--dur-slow) var(--ease-enter),
+      width var(--dur-slow) var(--ease-enter);
+  }
+  .segmented-item {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding-inline: 12px;
+    border-radius: var(--r-control);
+    font-size: var(--text-label);
+    font-weight: 500;
+    color: rgb(var(--fg-3));
+    transition: color var(--dur-base) var(--ease-standard);
+    white-space: nowrap;
+  }
+  .segmented-item:hover {
+    color: rgb(var(--fg-2));
+  }
+  .segmented-item[aria-checked='true'],
+  .segmented-item[aria-selected='true'] {
+    color: rgb(var(--fg));
+  }
+
+  /* ── Прогресс ───────────────────────────────────────────────────── */
+  .progress {
+    position: relative;
+    height: 4px;
+    border-radius: 9999px;
+    background-color: rgb(255 255 255 / 0.08);
+    overflow: hidden;
+  }
+  .progress-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: inherit;
+    background-color: rgb(var(--tone, var(--fg)));
+    transition: width 700ms var(--ease-enter);
+  }
+  :where([data-theme='glass']) .progress-fill {
+    box-shadow: 0 0 10px rgb(var(--tone, var(--fg)) / 0.45);
+  }
+  .progress-indeterminate .progress-fill {
+    width: 40% !important;
+    animation: indeterminate 1.4s var(--ease-standard) infinite;
+  }
+
+  /* ── Точка статуса ───────────────────────────────────────────────── */
+  .status-dot {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 9999px;
+    background-color: rgb(var(--tone));
+    box-shadow: 0 0 8px rgb(var(--tone) / 0.6);
+  }
+  .status-dot[data-pulse]::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: inherit;
+    border: 1.5px solid rgb(var(--tone) / 0.6);
+    animation: dot-ping 1.8s var(--ease-standard) infinite;
+  }
+
+  /* ── Бейдж ──────────────────────────────────────────────────────── */
+  /* Сведения короткими плашками вместо фразы через точки: «8,1 ГБ», «10 ГБ видеопамяти».
+   * Без оттенка — нейтральная; `.tone-*` — цветная (предупреждение). */
+  .meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding-inline: 7px;
+    border-radius: 7px;
+    font-size: var(--text-caption);
+    font-weight: 500;
+    white-space: nowrap;
+    color: rgb(var(--fg-2));
+    background-color: rgb(255 255 255 / 0.045);
+    border: 1px solid var(--line-subtle);
+  }
+  .meta-chip > svg {
+    flex: none;
+    color: rgb(var(--fg-3));
+  }
+  .meta-chip:is(.tone-warning, .tone-danger, .tone-success, .tone-info, .tone-ai) {
+    color: color-mix(in oklab, rgb(var(--tone)) 75%, white);
+    background-color: rgb(var(--tone) / 0.1);
+    border-color: rgb(var(--tone) / 0.28);
+  }
+  .meta-chip:is(.tone-warning, .tone-danger, .tone-success, .tone-info, .tone-ai) > svg {
+    color: currentColor;
+  }
+
+  /* Пояснение мелким шрифтом в тихой рамке со значком: вместо серого абзаца внизу. */
+  .note {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--r-plate);
+    background-color: rgb(255 255 255 / 0.02);
+    font-size: var(--text-label);
+    line-height: 18px;
+    color: rgb(var(--fg-3));
+  }
+  .note > svg {
+    flex: none;
+    margin-top: 1px;
+    color: rgb(var(--fg-3));
+  }
+
+  /* Уровень аккаунта: свой — в цвете уровня, с меткой «Ваш уровень». */
+  .level-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--r-plate);
+    background-color: rgb(255 255 255 / 0.02);
+  }
+  .level-row[data-current] {
+    border-color: rgb(var(--tone) / 0.45);
+    background: linear-gradient(100deg, rgb(var(--tone) / 0.13), rgb(var(--tone) / 0.03) 70%);
+  }
+  .level-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background-color: rgb(var(--surface-3));
+    color: rgb(var(--fg-3));
+  }
+  .level-row[data-current] .level-icon {
+    border-color: rgb(var(--tone) / 0.45);
+    background-color: rgb(var(--tone) / 0.16);
+    color: color-mix(in oklab, rgb(var(--tone)) 70%, white);
+  }
+  .level-current {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding-inline: 9px;
+    border-radius: 999px;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    white-space: nowrap;
+    color: color-mix(in oklab, rgb(var(--tone)) 65%, white);
+    background-color: rgb(var(--tone) / 0.16);
+    border: 1px solid rgb(var(--tone) / 0.4);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding-inline: 7px;
+    border-radius: 6px;
+    font-size: var(--text-overline);
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: color-mix(in oklab, rgb(var(--tone)) 60%, white);
+    background-color: rgb(var(--tone) / 0.12);
+    border: 1px solid rgb(var(--tone) / 0.24);
+  }
+  /* Бейдж поверх картинки: полупрозрачная заливка тона там теряется на ярком арте.
+   * Размытия нет: бейдж лежит на наклоняемой капсуле (правило «призрака»). */
+  .badge[data-solid] {
+    gap: 6px;
+    height: 22px;
+    padding-inline: 8px;
+    color: color-mix(in oklab, rgb(var(--tone)) 40%, white);
+    background-color: rgb(10 10 13 / 0.82);
+    border-color: rgb(var(--tone) / 0.55);
+    box-shadow:
+      0 4px 14px -4px rgb(0 0 0 / 0.8),
+      inset 0 1px 0 rgb(255 255 255 / 0.08);
+    text-shadow: 0 0 10px rgb(var(--tone) / 0.45);
+  }
+
+  /* Модель в «Локальный ИИ»: пластина-строка; выбранная для перевода — в цвете ИИ.
+   * Кольцо тенью, а не рамкой: у стеклянной пластины рамка прозрачная (кромка — ::after). */
+  .ai-model {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 16px;
+    border-radius: var(--r-plate);
+    transition: box-shadow var(--dur-fast) var(--ease-standard);
+  }
+  .ai-model[data-selected] {
+    background-image: linear-gradient(90deg, rgb(var(--ai) / 0.1), transparent 70%);
+    box-shadow:
+      inset 0 0 0 1px rgb(var(--ai) / 0.45),
+      var(--shadow-plate);
+  }
+
+  /* Модель облачного сервиса в списке «Перевод»: строка-кнопка; выбранная — в цвете ИИ. */
+  .cloud-model {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: var(--r-control);
+    font-size: var(--text-label);
+    line-height: var(--text-label--line-height);
+    color: rgb(var(--fg-2));
+    text-align: left;
+    outline: none;
+    transition:
+      background-color var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard);
+  }
+  .cloud-model:is(:hover, :focus-visible) {
+    background-color: rgb(255 255 255 / 0.06);
+    color: rgb(var(--fg));
+  }
+  .cloud-model[aria-selected='true'] {
+    background-color: rgb(var(--ai) / 0.12);
+    color: color-mix(in oklab, rgb(var(--ai)) 55%, white);
+  }
+
+  /* Возможности ULTIMA на приветствии: матовая пилюля из материала темы (`mat-frost`: заливка
+     и размытие меняет тема), тонкая кромка; цвет (--tone) — только у значка. */
+  .welcome-chip {
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: var(--text-label);
+    font-weight: 500;
+    color: rgb(var(--fg-2));
+    border: 1px solid var(--line-plate);
+  }
+  .welcome-chip svg {
+    color: color-mix(in oklab, rgb(var(--tone)) 72%, white);
+  }
+  /* Жидкое стекло: блик сверху и объём, как у пластин этой темы. */
+  :where([data-theme='glass']) .welcome-chip {
+    border-color: rgb(255 255 255 / 0.1);
+    background-image: var(--gloss);
+    box-shadow: var(--glass-depth);
+  }
+
+  /* Словарь: строка термина; свой термин отмечен полосой цвета ИИ слева. Нажать на строку —
+     изменить её (официальная станет своим термином). */
+  .dict-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: var(--r-plate);
+  }
+  .dict-row-main {
+    min-width: 0;
+    flex: 1;
+    margin: -6px -8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease-standard);
+  }
+  .dict-row-main:hover {
+    background-color: rgb(255 255 255 / 0.04);
+  }
+  .dict-row-main:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 1px;
+  }
+  .dict-row-edit {
+    opacity: 0.55;
+    transition: opacity var(--dur-fast) var(--ease-standard);
+  }
+  .dict-row:hover .dict-row-edit,
+  .dict-row-edit:focus-visible {
+    opacity: 1;
+  }
+  .dict-row[data-origin='user'] {
+    box-shadow:
+      inset 2px 0 0 rgb(var(--ai) / 0.7),
+      var(--shadow-plate);
+  }
+  /* Форма своего термина: английский, перевод, заметка и кнопки в один ряд. */
+  .dict-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    border-radius: var(--r-plate);
+  }
+  .dict-form-compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dict-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  /* Термин строки в панели редактора: клик вставляет перевод в поле. */
+  .dict-term {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 10px;
+    background-color: rgb(255 255 255 / 0.02);
+    text-align: left;
+    outline: none;
+    transition:
+      border-color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .dict-term:is(:hover, :focus-visible) {
+    border-color: var(--line-hover);
+    background-color: rgb(255 255 255 / 0.05);
+  }
+  /* Термин строки и значок «вставить» справа от него. */
+  .dict-term-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ── Обновление в заголовке окна ─────────────────────────────────
+   * Скачивается: капсула со стрелкой и процентом, блик бежит, полоска снизу — доля (как пилюля
+   * авто-перевода). Скачано: на её месте кнопка «Обновить». */
+  .update-pill {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex: none;
+    width: 72px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    overflow: hidden;
+    border: 1px solid rgb(var(--success) / 0.35);
+    border-radius: var(--r-control);
+    background-color: rgb(var(--success) / 0.08);
+    color: color-mix(in oklab, rgb(var(--success)) 60%, white);
+    font-size: var(--text-caption);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    transition: border-color var(--dur-fast) var(--ease-standard);
+  }
+  .update-pill:hover {
+    border-color: rgb(var(--success) / 0.6);
+  }
+  .update-pill::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(var(--success) / 0.2) 50%,
+      transparent 70%
+    );
+    animation: shimmer 2.2s var(--ease-standard) infinite;
+  }
+  .update-pill > svg {
+    animation: update-drop 1.4s var(--ease-standard) infinite;
+  }
+  .update-pill-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background-color: rgb(var(--success) / 0.85);
+    transition: width 400ms var(--ease-standard);
+  }
+  .update-ready {
+    animation: fade-in var(--dur-base) var(--ease-standard);
+  }
+  /* Иконка-сквиркл 1.x: квадрат со скруглением и иконкой по центру. */
+  .squircle {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    border-radius: calc(var(--r-control) + 2px);
+    color: rgb(var(--fg-2));
+  }
+  /* Панель интеграции: «Что сделать» — первое нерешённое дело; готово — тихая зелёная строка. */
+  .int-next {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--r-plate);
+    background-color: rgb(var(--warning) / 0.08);
+    border: 1px solid rgb(var(--warning) / 0.3);
+  }
+  .int-next[data-done] {
+    align-items: center;
+    padding: 9px 12px;
+    background-color: rgb(var(--success) / 0.07);
+    border-color: rgb(var(--success) / 0.25);
+  }
+  /* Строка этого дела ниже — с той же янтарной обводкой; к ней прокрутили — ярче. */
+  .int-mark {
+    border-radius: var(--r-plate);
+    transition: box-shadow var(--dur-slow) var(--ease-standard);
+  }
+  .int-mark[data-attention] {
+    box-shadow: 0 0 0 1px rgb(var(--warning) / 0.45);
+  }
+  .int-mark[data-flash] {
+    box-shadow:
+      0 0 0 2px rgb(var(--warning) / 0.85),
+      0 0 24px -2px rgb(var(--warning) / 0.45);
+  }
+}
+
+@keyframes update-drop {
+  0%,
+  100% {
+    transform: translateY(-1.5px);
+  }
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+:root[data-motion='reduced'] .update-pill::before,
+:root[data-motion='reduced'] .update-pill > svg,
+:root[data-motion='reduced'] .update-ready {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-pill::before,
+  .update-pill > svg,
+  .update-ready {
+    animation: none;
+  }
+}

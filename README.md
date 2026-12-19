@@ -1,190 +1,150 @@
-<div align="center" id="ultima">
+<p align="center">
+  <img src="docs/media/showcase/banner.jpg" alt="ULTIMA 2.0 — переводчик модов" width="100%">
+</p>
 
-<img src="public/Promo.png" width="100%" alt="ULTIMA — BG3 Localization Tool" />
+<p align="center">
+  <b>Переводчик модов для Baldur's Gate 3 и My Summer Car.</b><br>
+  Открыли мод, перевели, собрали обратно. Остальное ULTIMA сделает сама.
+</p>
 
-**ULTIMA** — современный визуальный редактор и автоматический переводчик модификаций для Baldur's Gate 3.
+<p align="center">
+  <a href="https://github.com/ANICKONS/ULTIMA/releases/latest"><img src="https://img.shields.io/github/v/release/ANICKONS/ULTIMA?style=for-the-badge&label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C&color=8B5CF6" alt="Скачать"></a>
+  <a href="https://discord.gg/SeP8GH55mJ"><img src="https://img.shields.io/badge/Discord-%D0%A1%D0%BE%D0%BE%D0%B1%D1%89%D0%B5%D1%81%D1%82%D0%B2%D0%BE-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://boosty.to/anickon"><img src="https://img.shields.io/badge/Boosty-%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C-FF6F20?style=for-the-badge" alt="Boosty"></a>
+  <a href="https://www.nexusmods.com/profile/ANICKON"><img src="https://img.shields.io/badge/Nexus_Mods-ANICKON-D98F40?style=for-the-badge" alt="Nexus Mods"></a>
+</p>
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/N1ko-Pro/BG3-ULTIMA/releases)
-[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](https://github.com/N1ko-Pro/BG3-ULTIMA?tab=License-1-ov-file)
-[![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://github.com/N1ko-Pro/BG3-ULTIMA)
-[![Electron](https://img.shields.io/badge/Electron-41.0-blue.svg)](https://www.electronjs.org/)
-[![React](https://img.shields.io/badge/React-19.2-cyan.svg)](https://react.dev/)
+## Установка
 
----
+1. Скачайте **`ULTIMA-Setup-<версия>.exe`** со страницы [последнего выпуска](https://github.com/ANICKONS/ULTIMA/releases/latest).
+2. Запустите его и следуйте окну установки.
 
-## 📥 Скачать
+Дальше ULTIMA обновляется сама: проверяет выпуски при запуске и раз в 6 часов, а новую версию скачивает в фоне.
 
-[![Скачать последний релиз](https://img.shields.io/github/v/release/N1ko-Pro/BG3-ULTIMA?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20ULTIMA&color=238636&logoColor=white)](https://github.com/N1ko-Pro/BG3-ULTIMA/releases/latest)
+> [!NOTE]
+> **Уже стоит ULTIMA 1.x?** Она сама найдёт обновление до 2.0. Можно и просто поставить 2.0 поверх, удалять 1.x не нужно. Проекты из 1.x переносятся автоматически, рядом остаётся их резервная копия.
 
-*Установщик для Windows · Поддерживает автообновления*
+> [!TIP]
+> У установщика нет цифровой подписи, поэтому Windows может показать окно «Windows защитил ваш компьютер». Нажмите **Подробнее → Выполнить в любом случае**.
 
-</div>
+## Что умеет
 
----
+<p align="center">
+  <img src="docs/media/showcase/04-editor.jpg" alt="Редактор перевода" width="100%">
+</p>
 
-## ✨ Возможности
+- **Редактор.** Оригинал и перевод рядом, теги игры подсвечены. Есть фильтры, избранное, поиск и горячие клавиши.
+- **Авто-перевод.** Сотни строк одной кнопкой через Google, ИИ на вашем компьютере или облачный ИИ. Результат приходит черновиком, и последнее слово за вами.
+- **Локальный ИИ.** Ollama и модель ставятся в один клик, модель подбирается под вашу видеокарту. Перевод идёт без интернета, тексты не уходят с компьютера.
+- **Облачный ИИ.** OpenAI, Gemini, DeepSeek или любой сервис с API в формате OpenAI. Ключ хранится в зашифрованном виде.
+- **Словарь игры.** Официальные термины берутся прямо из файлов BG3, поверх можно добавить свои. ИИ видит их вместе со строкой.
+- **Проверка и упаковка.** Потерянные теги и параметры видны до запуска игры. Готовый перевод собирается в ZIP для менеджера модов или сразу ставится в игру.
+- **Сборки Mod Organizer 2.** Профиль переводится целиком, а после обновления модов видно, что изменилось. Весь перевод собирается в один пак.
+- **Интеграция с игрой.** Папку игры ULTIMA находит сама. Нужные инструменты скачиваются с официальных страниц и проверяются по SHA-256.
+- **Искра.** Встроенная помощница с уроками прямо на экране и пробным модом для тренировки.
+- **13 языков перевода**, интерфейс на русском и английском, две темы оформления.
 
-| Feature | Description |
-|---------|-------------|
-| ⚡ **Импорт и экспорт** | Поддержка .pak, .xml файлов |
-| 📝 **Удобная таблица** | Оригинал и перевод рядом, быстрый поиск, фильтрация, подсветка совпадений |
-| 🤖 **Автоматический перевод** | Интеграция с Google Translate и другими сервисами, пакетная обработка |
-| 🧠 **ИИ-перевод** | Локальные LLM модели через Ollama для качественного перевода |
-| 💾 **Безопасное сохранение** | Система отслеживания несохранённых изменений, защита от потери данных |
-| 🧩 **Проверка целостности** | Валидация обязательных полей, подсветка ошибок, рекомендации по UUID |
-| 🎨 **Современный интерфейс** | Тёмная тема, плавные анимации, кастомный titlebar, адаптивный дизайн |
-| 🛠️ **Горячие клавиши** | Поддержка Ctrl+S (сохранить), Ctrl+X (вырезать), Ctrl+Z (вернуть), Ctrl+F (поиск) |
-| 🗂️ **История проектов** | Быстрый доступ к последним переводам, автосохранение |
+### Игры
 
----
+| Игра                | Что переводится                                                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Baldur's Gate 3** | Моды `.pak`, `.zip`, `.rar` и целые сборки Mod Organizer 2                                                |
+| **My Summer Car**   | `.dll`-моды для MSCLoader: таблицей для MSCLoc API, когда сам мод не меняется, или прямо внутри копии DLL |
 
-## 📸 Скриншоты
+Другие игры уже на подходе.
+
+## Скриншоты
 
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="public/1_Welcome.png" alt="Главная страница" width="100%" />
-      <br/><sub><b>🏠 Главная страница</b></sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="public/2_WorkSpace.png" alt="Рабочее пространство" width="100%" />
-      <br/><sub><b>📝 Рабочее пространство</b></sub>
-    </td>
+    <td width="50%"><img src="docs/media/showcase/05-auto.jpg" alt="Авто-перевод"></td>
+    <td width="50%"><img src="docs/media/showcase/06-ai.jpg" alt="Локальный ИИ"></td>
   </tr>
   <tr>
-    <td align="center">
-      <img src="public/3_Project%20Table.png" alt="Таблица переводов" width="100%" />
-      <br/><sub><b>📊 Таблица переводов</b></sub>
-    </td>
-    <td align="center">
-      <img src="public/4_Tools.png" alt="Инструменты перевода" width="100%" />
-      <br/><sub><b>🛠️ Инструменты перевода</b></sub>
-    </td>
+    <td><img src="docs/media/showcase/07-dictionary.jpg" alt="Словарь игры"></td>
+    <td><img src="docs/media/showcase/08-check.jpg" alt="Проверка и упаковка"></td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
-      <img src="public/5_Settings.png" alt="Настройки приложения" width="50%" />
-      <br/><sub><b>⚙️ Настройки приложения</b></sub>
-    </td>
+    <td><img src="docs/media/showcase/09-modpacks.jpg" alt="Сборки Mod Organizer 2"></td>
+    <td><img src="docs/media/showcase/11-iskra.jpg" alt="Искра и уроки"></td>
   </tr>
 </table>
 
----
-
-## 🎯 Для кого этот проект
-
-- 🌍 **Локализаторы и переводчики модов** — профессиональные инструменты для качественного перевода
-- 🎮 **Авторы модификаций** — быстро добавьте поддержку русского языка в свои моды
-- 💻 **Все кто ценит удобство** — современный интерфейс, скорость и безопасность работы с текстами
-
----
-
-## 🛠️ Технологии
-
+<details>
+<summary><b>Ещё скриншоты</b></summary>
+<br>
 <table>
-  <thead>
-    <tr>
-      <th>Category</th>
-      <th>Technology</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td rowspan="4" align="center"><strong>Frontend</strong></td>
-      <td>React 19.2</td>
-      <td>UI библиотека</td>
-    </tr>
-    <tr>
-      <td>Vite 8.0</td>
-      <td>Сборщик и dev-сервер</td>
-    </tr>
-    <tr>
-      <td>TailwindCSS 3.4</td>
-      <td>Стилизация</td>
-    </tr>
-    <tr>
-      <td>Lucide React</td>
-      <td>Иконки</td>
-    </tr>
-    <tr>
-      <td rowspan="4" align="center"><strong>Backend</strong></td>
-      <td>Electron 41.1</td>
-      <td>Десктопное приложение</td>
-    </tr>
-    <tr>
-      <td>Node.js</td>
-      <td>Серверная часть</td>
-    </tr>
-    <tr>
-      <td>Electron Builder 26.8</td>
-      <td>Сборка установщиков</td>
-    </tr>
-    <tr>
-      <td>GitHub Releases</td>
-      <td>Автообновления</td>
-    </tr>
-    <tr>
-      <td rowspan="3" align="center"><strong>Интеграции</strong></td>
-      <td>Google Translate API</td>
-      <td>Автоматический перевод</td>
-    </tr>
-    <tr>
-      <td>Ollama</td>
-      <td>Локальные LLM модели</td>
-    </tr>
-    <tr>
-      <td>Discord</td>
-      <td>Авторизация и сообщество</td>
-    </tr>
-  </tbody>
+  <tr>
+    <td width="50%"><img src="docs/media/showcase/01-cover.jpg" alt="Хаб"></td>
+    <td width="50%"><img src="docs/media/showcase/02-games.jpg" alt="Несколько игр"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/showcase/03-open.jpg" alt="Открытие мода"></td>
+    <td><img src="docs/media/showcase/10-integration.jpg" alt="Интеграция с игрой"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/showcase/12-themes.jpg" alt="Оформление"></td>
+    <td><img src="docs/media/showcase/13-language.jpg" alt="Язык интерфейса"></td>
+  </tr>
 </table>
+</details>
 
----
+## Доступ
 
-## 📖 Использование
+| Уровень      | Что доступно                                                    |
+| ------------ | --------------------------------------------------------------- |
+| **Гость**    | Всё, кроме авто-перевода. Входить никуда не нужно.              |
+| **Участник** | Всё, включая авто-перевод. Нужен бесплатный вход через Discord. |
 
-1. Запустите приложение
-2. Импортируйте мод (.pak) или XML файл
-3. Выберите строки для перевода
-4. Используйте автоматический перевод или переведите вручную
-5. Экспортируйте результат в .pak файл
+Авто-перевод целой сборки MO2 открыт авторам сборок с ролью на [сервере Discord](https://discord.gg/SeP8GH55mJ).
 
----
+## Системные требования
 
-## 📬 Обратная связь
+- **ОС:** Windows 10 или 11, 64-bit.
+- **Интернет:** для Google Переводчика, входа через Discord и скачивания инструментов и моделей.
+- **Видеокарта:** нужна только для локального ИИ. NVIDIA или AMD, модели есть от 3 ГБ видеопамяти.
 
-Если вы нашли баг или хотите предложить улучшение — создайте [Issue](https://github.com/N1ko-Pro/BG3-ULTIMA/issues) или напишите напрямую в [Discord](https://discord.gg/nxFghu8pWp).
+> [!IMPORTANT]
+> **Для пользователей из России.** Discord в РФ заблокирован, поэтому для входа нужен VPN или Zapret. После входа авто-перевод работает без связи с Discord до 7 дней, потом вход нужно подтвердить снова. Без входа доступно всё остальное.
 
-Также приглашаю всех в наш **[Discord-сервер](https://discord.gg/nxFghu8pWp)** — там вы найдёте актуальные новости о проекте, сможете задать вопросы, поделиться переводами и поддержать развитие ULTIMA. Буду рад каждому!
+## Лицензия
 
----
+Программа проприетарная, условия в [LICENSE](LICENSE) и в окне соглашения при первом запуске.
 
-## 📄 Лицензия
+- ✅ Пользоваться для личной некоммерческой работы и публиковать сделанные переводы.
+- ❌ Форкать и изменять программу, продавать её или сублицензировать.
 
-**Важно: Этот проект НЕ является open-source.**
+## Благодарности
 
-ULTIMA распространяется под проприетарной лицензией. Код программы предоставляется для ознакомления, но его использование ограничено:
+- [LSLib / Divine](https://github.com/Norbyte/lslib) от Norbyte: паки, `.loca` и форматы Baldur's Gate 3. Копия архива Divine 1.20.4 лежит в выпуске 2.0.0 вместе с его лицензией MIT.
+- [MSCLoader](https://github.com/piotrulos/MSCModLoader): загрузчик модов My Summer Car.
+- [Harmony](https://github.com/pardeike/Harmony): перевод строк прямо в игре.
+- [dnlib](https://github.com/0xd4d/dnlib): чтение и запись .NET-сборок.
+- [Ollama](https://ollama.com), модели [Hy-MT3](https://huggingface.co/tencent) от Tencent и Gemma от Google: локальный ИИ-перевод.
 
-**✅ Разрешено:**
-- Использовать программу для личной некоммерческой работы над переводами
-- Создавать, редактировать и распространять переводы модов, полученные в программе
-- Делиться получившимися файлами локализации в соответствии с лицензиями исходных модов
+ULTIMA — независимый фанатский проект, он не связан с Larian Studios и Amistech Games.
 
-**❌ Запрещено:**
-- Форкать репозиторий или создавать производные проекты
-- Модифицировать исходный код программы
-- Продавать, сдавать в аренду или сублицензировать саму программу
-- Реверсить, декомпилировать и дизассемблировать программу
+<details>
+<summary><b>Для разработчика</b></summary>
+<br>
 
-Полные условия использования указаны в лицензионном соглашении (EULA), которое появляется при первом запуске программы.
+Electron 45, electron-vite 6, Vite 8, React 19, Tailwind CSS 4, TypeScript 6, zod 4, Vitest.
 
----
+```powershell
+npm install
+npm run dev        # приложение в Electron с горячей перезагрузкой
+npm run dev:web    # только интерфейс в браузере, с заглушкой backend: http://127.0.0.1:5199
+npm run check      # ESLint + TypeScript + тесты
+npm run dist       # установщик: release/ULTIMA-Setup-<версия>.exe и файлы автообновления
+```
 
-<div align="center">
+Флаги заглушки в адресе: `?mock=reset` — первый запуск, `?mock=ready` — все инструменты установлены.
+Разработка пишет данные в `%APPDATA%\ULTIMA-dev`, установленная программа не затрагивается.
 
-**Сделано с ❤️ для сообщества Nexus**
+- Архитектура: [docs/architecture.md](docs/architecture.md)
+- Дизайн и экраны: [docs/design.md](docs/design.md)
+- План по этапам: [docs/plan.md](docs/plan.md)
 
-[⬆ Вернуться к началу](#ultima)
+</details>
 
-</div>
+<p align="center"><sub>Сделано с ❤️ для сообщества моддинга · © 2026 ANICKON</sub></p>

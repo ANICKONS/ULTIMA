@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<contentList>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a01" version="1">Scholar's Satchel</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a02" version="1">A worn leather satchel that smells of old parchment. While you carry it, you have &lt;LSTag Tooltip="Advantage"&gt;Advantage&lt;/LSTag&gt; on Intelligence checks.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a03" version="1">Quick Study</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a04" version="1">Study a creature for a moment. Your next attack against it deals an extra [1].</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a05" version="1">Once per &lt;LSTag Tooltip="ShortRest"&gt;Short Rest&lt;/LSTag&gt;.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a06" version="1">Well-Read</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a07" version="1">You add your &lt;LSTag Tooltip="ProficiencyBonus"&gt;Proficiency Bonus&lt;/LSTag&gt; to History checks.&lt;br&gt;After a &lt;LSTag Tooltip="LongRest"&gt;Long Rest&lt;/LSTag&gt;, you remember one more spell.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a08" version="1">Distracted</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a09" version="1">Lost in thought. Has &lt;LSTag Tooltip="Disadvantage"&gt;Disadvantage&lt;/LSTag&gt; on Perception checks for [1] turns.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a10" version="1">Careful with that satchel. Half the notes in there are mine.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a11" version="1">You can read? Good. Then read this and tell me what it says.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a12" version="1">Notes on Translation</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a13" version="1">A good translation keeps the meaning, the tone and every tag in its place.&lt;br&gt;&lt;br&gt;Check each line twice. Then check it once more.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a14" version="1">Ink Bottle</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a15" version="1">Half empty. Enough for [1] more pages.</content>
+  <content contentuid="h1a7c0f00g0001g4b2eg9d3ag5e8f0c1b2a16" version="1">Not enough ink.</content>
+</contentList>

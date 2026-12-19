@@ -1,0 +1,268 @@
+/*
+ * Панельки скачиваний и установок (ActivityDock) в левом нижнем углу. Материал — как у тостов
+ * (mat-popover, в «Жидком стекле» с бликом и кромкой). Оттенок --tone: ИИ — фиолетовый,
+ * инструменты игры — синий, «Готово» — зелёный.
+ * Появление: поднимается из угла и раздвигает соседей (grid-template-rows 0fr → 1fr); уход —
+ * влево и схлопывается. Пока идёт: бежит блик, значок мягко светится, полоса снизу — доля
+ * со светящейся головкой (без байтов полоса бежит). «Готово»: значок сменяется галочкой с
+ * кольцом-вспышкой, по карточке проходит зелёный блик.
+ */
+@layer components {
+  .activity-dock {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    /* Над окном настроек: из другой вкладки видно установку и можно перейти к ней. */
+    z-index: calc(var(--z-popover) + 1);
+    display: flex;
+    flex-direction: column;
+    width: 300px;
+    pointer-events: none;
+  }
+  .activity {
+    display: grid;
+    grid-template-rows: 1fr;
+    transform-origin: left bottom;
+    transition:
+      grid-template-rows var(--dur-slow) var(--ease-enter),
+      transform var(--dur-slow) var(--ease-spring);
+  }
+  .activity-clip {
+    min-height: 0;
+    padding-top: 8px;
+  }
+  .activity[data-state='enter'] {
+    grid-template-rows: 0fr;
+    transform: translateY(18px) scale(0.94);
+  }
+  .activity[data-state='exit'] {
+    grid-template-rows: 0fr;
+    transform: translateX(-28px) scale(0.96);
+    transition-duration: var(--dur-base);
+    transition-timing-function: var(--ease-exit);
+  }
+
+  /* Прозрачность — у самой стеклянной карточки, не у обёртки: иначе пропадёт размытие. */
+  .activity-card {
+    position: relative;
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    overflow: hidden;
+    padding: 11px 14px 13px 11px;
+    text-align: left;
+    pointer-events: auto;
+    cursor: pointer;
+    transition:
+      opacity var(--dur-base) var(--ease-standard),
+      transform var(--dur-base) var(--ease-spring);
+  }
+  .activity:is([data-state='enter'], [data-state='exit']) .activity-card {
+    opacity: 0;
+  }
+  .activity[data-state='open'] .activity-card:hover {
+    transform: translateY(-2px);
+  }
+  .activity-card:focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.45);
+    outline-offset: 2px;
+  }
+
+  /* Свечение оттенка у значка и бегущий блик. */
+  .activity-glow {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 0% 50%, rgb(var(--tone) / 0.18), transparent 62%);
+  }
+  .activity-glow::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(var(--tone) / 0.12) 50%,
+      transparent 70%
+    );
+    animation: shimmer 2.6s var(--ease-standard) infinite;
+  }
+  .activity[data-done] .activity-glow::after {
+    background: linear-gradient(
+      100deg,
+      transparent 25%,
+      rgb(var(--tone) / 0.28) 50%,
+      transparent 75%
+    );
+    animation: shimmer 900ms var(--ease-enter) 1 forwards;
+  }
+
+  .activity-icon {
+    position: relative;
+    display: grid;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border-radius: 11px;
+    color: rgb(var(--tone));
+    background-color: rgb(var(--tone) / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--tone) / 0.28);
+    animation: activity-pulse 2.4s var(--ease-standard) infinite;
+  }
+  .activity-icon > svg {
+    grid-area: 1 / 1;
+    transition:
+      opacity var(--dur-base) var(--ease-standard),
+      transform var(--dur-slow) var(--ease-spring);
+  }
+  .activity-icon-done {
+    opacity: 0;
+    transform: scale(0.3) rotate(-35deg);
+  }
+  .activity[data-done] .activity-icon {
+    animation: none;
+  }
+  .activity[data-done] .activity-icon-main {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  .activity[data-done] .activity-icon-done {
+    opacity: 1;
+    transform: none;
+  }
+  .activity-burst {
+    position: absolute;
+    inset: -3px;
+    border: 1.5px solid rgb(var(--tone) / 0.75);
+    border-radius: 13px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .activity[data-done] .activity-burst {
+    animation: activity-burst 720ms var(--ease-enter) forwards;
+  }
+
+  .activity-phase {
+    margin-top: 1px;
+    color: rgb(var(--fg-2));
+    transition: color var(--dur-base) var(--ease-standard);
+  }
+  .activity[data-done] .activity-phase {
+    color: color-mix(in oklab, rgb(var(--success)) 72%, white);
+  }
+
+  /* Справа процент; при наведении его сменяет стрелка «перейти». */
+  .activity-side {
+    display: grid;
+    flex: none;
+    min-width: 38px;
+    place-items: center end;
+  }
+  .activity-side > * {
+    grid-area: 1 / 1;
+    transition:
+      opacity var(--dur-fast) var(--ease-standard),
+      transform var(--dur-base) var(--ease-enter);
+  }
+  .activity-percent {
+    color: rgb(var(--fg-2));
+    font-size: var(--text-caption);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .activity-go {
+    color: rgb(var(--fg));
+    opacity: 0;
+    transform: translate(-6px, 6px);
+  }
+  .activity-card:is(:hover, :focus-visible) .activity-go {
+    opacity: 1;
+    transform: none;
+  }
+  .activity-card:is(:hover, :focus-visible) .activity-percent {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  /* Полоса по нижней кромке; обрезает её сама карточка. */
+  .activity-track {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background-color: rgb(var(--tone) / 0.12);
+  }
+  .activity-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 0 999px 999px 0;
+    background: linear-gradient(90deg, rgb(var(--tone) / 0.45), rgb(var(--tone)));
+    box-shadow: 0 0 10px rgb(var(--tone) / 0.6);
+    transition: width 700ms var(--ease-standard);
+  }
+  .activity-track:not([data-running]) .activity-fill::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 12px;
+    height: 6px;
+    border-radius: 999px;
+    background: radial-gradient(
+      closest-side,
+      rgb(255 255 255 / 0.95),
+      rgb(var(--tone) / 0.5),
+      transparent
+    );
+  }
+  .activity[data-done] .activity-fill::after {
+    display: none;
+  }
+  .activity-track[data-running] .activity-fill {
+    width: 40% !important;
+    animation: indeterminate 1.4s var(--ease-standard) infinite;
+  }
+}
+
+@keyframes activity-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px rgb(var(--tone) / 0.28);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px rgb(var(--tone) / 0.5),
+      0 0 18px -4px rgb(var(--tone) / 0.7);
+  }
+}
+@keyframes activity-burst {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+:root[data-motion='reduced'] .activity-glow::after,
+:root[data-motion='reduced'] .activity-icon,
+:root[data-motion='reduced'] .activity-burst,
+:root[data-motion='reduced'] .activity-track[data-running] .activity-fill {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-glow::after,
+  .activity-icon,
+  .activity-burst,
+  .activity-track[data-running] .activity-fill {
+    animation: none;
+  }
+}

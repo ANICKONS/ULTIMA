@@ -1,0 +1,1538 @@
+/* ── Редактор строк ──────────────────────────────────────────────────
+ * Компоновка 1.x: выделенная панель инструментов сверху, колонка мода слева, рабочая
+ * область справа. Поверхности нейтральные (графит без стекла и градиентов): текст на них
+ * читается лучше. Строки без backdrop-filter: их сотни, они меняются при наведении и
+ * фокусе, а прокрутка должна идти 60 кадров. */
+@layer components {
+  .editor-root {
+    background-color: rgb(var(--bg));
+  }
+
+  /* ── Панель инструментов ───────────────────────────────────────── */
+  .editor-topbar {
+    position: relative;
+    z-index: 1;
+    background-color: rgb(var(--surface-1));
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 8px 20px -14px rgb(0 0 0 / 0.9);
+  }
+  /* Группа 1.x: рамка вокруг кнопок, подпись капсом в разрыве верхней кромки (fieldset). */
+  .tool-group {
+    min-width: 0;
+    margin: 0;
+    padding: 2px 6px 6px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+  }
+  .tool-group-label {
+    margin: 0 auto;
+    padding: 0 7px;
+    font-size: 9px;
+    line-height: 12px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: rgb(var(--fg-3));
+  }
+  .tool-button.btn {
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background-color: rgb(var(--surface-2));
+    color: rgb(var(--fg-2));
+  }
+  .tool-button.btn:hover:not(:disabled) {
+    border-color: var(--line-hover);
+    background-color: rgb(var(--surface-3));
+    color: rgb(var(--fg));
+  }
+  div.tool-button {
+    border: 1px solid var(--line);
+    background-color: rgb(var(--surface-2));
+  }
+
+  /* Выход: дверь открывается при наведении (как «Вернуться в хаб»), подпись видна всегда. */
+  .tool-exit {
+    display: inline-flex;
+    height: 40px;
+    flex: none;
+    align-items: center;
+    gap: 9px;
+    padding: 0 14px 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background-color: rgb(var(--surface-2));
+    font-size: var(--text-body);
+    font-weight: 600;
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .tool-exit:hover,
+  .tool-exit:focus-visible {
+    color: rgb(var(--fg));
+    border-color: var(--line-hover);
+    background-color: rgb(var(--surface-3));
+  }
+  .tool-exit-icon {
+    position: absolute;
+    transition:
+      opacity 240ms var(--ease-standard),
+      transform 240ms var(--ease-standard);
+  }
+  .tool-exit-icon[data-icon='active'],
+  .tool-exit:is(:hover, :focus-visible) .tool-exit-icon[data-icon='rest'] {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  .tool-exit:is(:hover, :focus-visible) .tool-exit-icon[data-icon='active'] {
+    opacity: 1;
+    transform: none;
+  }
+  .tool-text-button.btn {
+    height: 36px;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background-color: rgb(var(--surface-2));
+    font-size: var(--text-label);
+    font-weight: 600;
+    color: rgb(var(--fg-2));
+  }
+  .tool-text-button.btn:hover:not(:disabled) {
+    border-color: var(--line-hover);
+    background-color: rgb(var(--surface-3));
+    color: rgb(var(--fg));
+  }
+
+  /* Наведение (1.x): у каждого инструмента свой цвет, свечение и маленькое движение значка.
+   * Стоит после базовых правил кнопок и с префиксом шапки: иначе нейтральное наведение
+   * (серый фон, белый текст) той же силы перекрывало цвет, и оставалось одно свечение. */
+  .editor-topbar :is(.tool-button, .tool-text-button).btn-hover-tone:hover:not(:disabled) {
+    border-color: rgb(var(--tone) / 0.5);
+    background-color: rgb(var(--tone) / 0.14);
+    box-shadow:
+      0 0 18px -6px rgb(var(--tone) / 0.65),
+      inset 0 1px 0 rgb(255 255 255 / 0.06);
+    color: color-mix(in oklab, rgb(var(--tone)) 62%, white);
+  }
+  .tool-button svg,
+  .tool-text-button svg {
+    transition:
+      transform 320ms var(--ease-spring),
+      color var(--dur-fast) var(--ease-standard);
+  }
+  .tool-text-button.btn-hover-tone:hover:not(:disabled) svg {
+    color: rgb(var(--tone));
+  }
+  [data-anim='tilt']:hover:not(:disabled) svg {
+    transform: rotate(-10deg) scale(1.1);
+  }
+  [data-anim='press']:hover:not(:disabled) svg {
+    transform: translateY(1px) scale(1.12);
+  }
+  [data-anim='down']:hover:not(:disabled) svg {
+    transform: translateY(2px);
+  }
+  [data-anim='up']:hover:not(:disabled) svg {
+    transform: translateY(-2px);
+  }
+  /* Ячейка над боковой панелью: её ширина повторяет полосу вкладок и панель (56 + 316 px), а
+   * в свёрнутом виде сжимается до кнопки выхода (min-width). Переход тот же, что у панели. */
+  .topbar-side {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: 0;
+    min-width: max-content;
+    padding: 0 16px;
+    border-right: 1px solid var(--line-subtle);
+    transition: width var(--dur-panel) var(--ease-fluid);
+  }
+  .topbar-side[data-open] {
+    width: 372px;
+  }
+  /* Узкое окно: подписи XML и название языка уходят в подсказки, остаются значки. Запрос
+   * меряет ширину без отступов: всё с подписями занимает около 650 px, порог взят с запасом
+   * на длинные названия языков. При раскрытой панели минимальное окно 960 px оставляет
+   * шапке 548 px, без подписей нужно около 470 px. */
+  .topbar-main {
+    container: topbar / inline-size;
+  }
+  @container topbar (max-width: 699px) {
+    .topbar-fold-2.btn {
+      width: 36px;
+      padding: 0;
+    }
+    .topbar-fold-2 .topbar-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  /* Пункты меню «Упаковать» и «Авто-перевод»: значок в рамке окрашивается в тон пункта при
+   * наведении и фокусе с клавиатуры (архив — синий, игра — изумруд, движок — ИИ). */
+  .menu-choice {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 8px 8px;
+    border-radius: var(--r-control);
+    text-align: left;
+    outline: none;
+    transition: background-color var(--dur-fast) var(--ease-standard);
+  }
+  .menu-choice:is(:hover, :focus-visible) {
+    background-color: rgb(255 255 255 / 0.06);
+  }
+  .menu-choice-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background-color: rgb(var(--surface-2));
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard),
+      box-shadow var(--dur-fast) var(--ease-standard);
+  }
+  .menu-choice:is(:hover, :focus-visible) .menu-choice-icon {
+    border-color: rgb(var(--tone) / 0.5);
+    background-color: rgb(var(--tone) / 0.14);
+    box-shadow: 0 0 18px -6px rgb(var(--tone) / 0.65);
+    color: rgb(var(--tone));
+  }
+  .menu-choice svg {
+    transition: transform 320ms var(--ease-spring);
+  }
+  .menu-choice[data-target='zip']:is(:hover, :focus-visible) svg {
+    transform: translateY(1px) scale(1.08);
+  }
+  .menu-choice[data-target='game']:is(:hover, :focus-visible) svg {
+    transform: rotate(-8deg) scale(1.08);
+  }
+  .menu-choice[data-target='google']:is(:hover, :focus-visible) svg {
+    transform: scale(1.1);
+  }
+  /* Авто-перевод идёт: пилюля на месте кнопки — блик бежит, полоска снизу — доля строк. */
+  .ai-run {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    /* Постоянная ширина: «Перевод 5 %» и «Перевод 100 %» не дёргают ряд. */
+    flex: none;
+    width: 204px;
+    max-width: 100%;
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    padding: 0 6px 0 14px;
+    overflow: hidden;
+    border: 1px solid rgb(var(--ai) / 0.45);
+    border-radius: var(--r-control);
+    background-color: rgb(var(--ai) / 0.12);
+    color: color-mix(in oklab, rgb(var(--ai)) 55%, white);
+  }
+  .ai-run::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(var(--ai) / 0.24) 50%,
+      transparent 70%
+    );
+    animation: shimmer 2.2s var(--ease-standard) infinite;
+  }
+  .ai-run[data-paused]::before {
+    animation: none;
+    opacity: 0;
+  }
+  .ai-run-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background-color: rgb(var(--ai) / 0.8);
+    transition: width 400ms var(--ease-standard);
+  }
+  /* Линии по бокам «Авто-перевода»: тают к краям, ярче у кнопки, с оттенком ИИ. */
+  .ai-line {
+    height: 1px;
+    min-width: 0;
+    flex: 1;
+    background: linear-gradient(to right, transparent, rgb(var(--ai) / 0.45));
+  }
+  .ai-line[data-side='right'] {
+    background: linear-gradient(to left, transparent, rgb(var(--ai) / 0.45));
+  }
+
+  /* ── Авто-перевод: кнопка ↔ панель ↔ пилюля (развитие панели 1.x) ─────
+   * Открытие: линии втягиваются к кнопке, кнопка уходит вверх — в карточку, а карточка
+   * раскрывается на её уровне (clip-path от ширины кнопки до полной, строки сетки 0fr → 1fr):
+   * прогресс, поиск и таблица сдвигаются вниз, а не перекрываются. Перевод: по линиям к пилюле
+   * бегут импульсы. */
+  /* Отступы — у самих линий: в узкой колонке (окно 1280 px с раскрытой панелью — около
+   * 215 px) линии прячутся вместе с отступами, и пилюле хватает места на «Перевод 100 %». */
+  .atp-slot {
+    container: atp / inline-size;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+  }
+  @container atp (max-width: 299px) {
+    .atp-slot .ai-line {
+      display: none;
+    }
+  }
+  .atp-slot .ai-line {
+    position: relative;
+    margin-right: 16px;
+    transform-origin: right center;
+    transition:
+      transform 420ms var(--ease-fluid),
+      opacity 420ms var(--ease-fluid);
+  }
+  .atp-slot .ai-line[data-side='right'] {
+    margin: 0 0 0 16px;
+    transform-origin: left center;
+  }
+  .atp-slot[data-state='open'] .ai-line {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  .atp-trigger.btn {
+    transition:
+      transform 420ms var(--ease-fluid),
+      opacity 320ms var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .atp-slot[data-state='open'] .atp-trigger.btn {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.5, 0);
+    pointer-events: none;
+  }
+  /* Кнопка ↔ пилюля: новая вырастает из той же точки, куда ушла старая. */
+  /* Без fill-mode: после анимации снова действуют обычные правила, и кнопка может уйти в
+   * панель (с `both` конечный кадр держал её видимой поверх раскрытой панели). */
+  .atp-grow {
+    animation: atp-grow 420ms var(--ease-fluid);
+  }
+  @keyframes atp-grow {
+    from {
+      opacity: 0;
+      transform: translateY(-14px) scale(0.5, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* Импульсы по линиям к пилюле, пока идёт перевод; на паузе замирают. */
+  .atp-slot[data-state='running'] .ai-line::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 0;
+    width: 24%;
+    height: 3px;
+    border-radius: 999px;
+    background: linear-gradient(to right, transparent, rgb(var(--ai)) 70%, rgb(255 255 255 / 0.9));
+    box-shadow: 0 0 10px rgb(var(--ai) / 0.7);
+    animation: ai-flow 1.7s linear infinite;
+  }
+  .atp-slot[data-state='running'] .ai-line[data-side='right']::after {
+    background: linear-gradient(to left, transparent, rgb(var(--ai)) 70%, rgb(255 255 255 / 0.9));
+    animation-direction: reverse;
+  }
+  .atp-slot[data-paused] .ai-line::after {
+    animation-play-state: paused;
+    opacity: 0.3;
+  }
+  @keyframes ai-flow {
+    0% {
+      left: -24%;
+      opacity: 0;
+    }
+    20%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      left: 100%;
+      opacity: 0;
+    }
+  }
+
+  .atp {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 420ms var(--ease-fluid);
+  }
+  .atp[data-open] {
+    grid-template-rows: 1fr;
+  }
+  .atp-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .atp-card {
+    position: relative;
+    isolation: isolate;
+    max-width: 620px;
+    margin: 0 auto;
+    border: 1px solid var(--line-subtle);
+    border-radius: 16px;
+    background-color: rgb(var(--surface-1));
+    box-shadow: 0 14px 36px -18px rgb(0 0 0 / 0.8);
+    clip-path: inset(0 38% 100% 38% round 16px);
+    transition: clip-path 420ms var(--ease-fluid);
+  }
+  .atp[data-open] .atp-card {
+    clip-path: inset(0 round 16px);
+  }
+  /* Своей точечной сетки у карточки нет: под ней та же матовая подложка, что у «Прогресса
+   * перевода» (сетка рабочей зоны размыта). Чёткая сетка внутри читалась как дыра в стекле. */
+  .atp-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 14px;
+    padding: 10px 14px 14px;
+    transition:
+      filter var(--dur-slow) var(--ease-standard),
+      opacity var(--dur-slow) var(--ease-standard);
+  }
+  .atp-group.tool-group {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 10px 10px;
+  }
+  /* Содержимое проявляется по очереди, когда карточка уже раскрывается. */
+  .atp[data-open] .atp-rise {
+    animation: atp-rise 360ms var(--ease-standard) both;
+    animation-delay: calc(140ms + var(--i, 0) * 70ms);
+  }
+  @keyframes atp-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* Движки — ровные строки на всю высоту колонки «Перевод». */
+  .atp-engines {
+    display: grid;
+    flex: 1;
+    grid-auto-rows: 1fr;
+    gap: 8px;
+  }
+  .atp-engine {
+    position: relative;
+    display: flex;
+    width: 100%;
+    min-height: 52px;
+    align-items: center;
+    gap: 11px;
+    padding: 8px 12px 8px 9px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(255 255 255 / 0.025);
+    text-align: left;
+    outline: none;
+    transition:
+      border-color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .atp-engine:is(:hover, :focus-visible):not(:disabled) {
+    border-color: var(--line-hover);
+    background-color: rgb(255 255 255 / 0.045);
+  }
+  .atp-engine[aria-checked='true'] {
+    border-color: rgb(var(--ai) / 0.5);
+    background: linear-gradient(100deg, rgb(var(--ai) / 0.16), rgb(var(--ai) / 0.05));
+  }
+  .atp-engine:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .atp-engine-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background-color: rgb(var(--surface-2));
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .atp-engine[aria-checked='true'] .atp-engine-icon {
+    border-color: rgb(var(--ai) / 0.5);
+    background-color: rgb(var(--ai) / 0.16);
+    color: rgb(var(--ai));
+  }
+  /* Отметка выбора справа: кольцо, у выбранного — точка цвета ИИ. */
+  .atp-radio {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 999px;
+    transition: border-color var(--dur-fast) var(--ease-standard);
+  }
+  .atp-radio::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: rgb(var(--ai));
+    transform: scale(0);
+    transition: transform var(--dur-base) var(--ease-spring);
+  }
+  .atp-engine[aria-checked='true'] .atp-radio {
+    border-color: rgb(var(--ai));
+  }
+  .atp-engine[aria-checked='true'] .atp-radio::after {
+    transform: scale(1);
+  }
+  /* Движок не готов: точка-предупреждение перед подписью. */
+  .atp-warn-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 999px;
+    background-color: rgb(var(--warning));
+    vertical-align: 1px;
+  }
+  /* Гостю — замок: содержимое размыто и не отвечает, поверх — вход через Discord. */
+  .atp-card[data-locked] .atp-body {
+    filter: blur(2.5px) saturate(0.5);
+    opacity: 0.3;
+    pointer-events: none;
+    user-select: none;
+  }
+  .atp-lock {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    padding: 16px 24px;
+    text-align: center;
+    background: radial-gradient(
+      ellipse 70% 80% at 50% 50%,
+      rgb(var(--bg) / 0.55),
+      rgb(var(--bg) / 0.15) 70%,
+      transparent
+    );
+  }
+  .atp-lock-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 10px;
+    border: 1px solid rgb(var(--discord) / 0.5);
+    border-radius: 14px;
+    background-color: rgb(var(--discord) / 0.18);
+    color: color-mix(in oklab, rgb(var(--discord)) 55%, white);
+    box-shadow: 0 0 28px -6px rgb(var(--discord) / 0.55);
+  }
+  /* Колонка «Перевод»: мягкий отсвет цвета ИИ из верхнего угла. */
+  .atp-group-translate {
+    background-image: radial-gradient(
+      ellipse 90% 70% at 100% 0%,
+      rgb(var(--ai) / 0.1),
+      transparent 70%
+    );
+  }
+  .atp-count {
+    font-size: 30px;
+    line-height: 34px;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: rgb(var(--fg));
+  }
+  /* Ссылка-кнопка в панели («Сменить модель»). */
+  .atp-link {
+    font-size: var(--text-caption);
+    color: color-mix(in oklab, rgb(var(--ai)) 70%, white);
+    text-decoration: underline;
+    text-decoration-color: rgb(var(--ai) / 0.4);
+    text-underline-offset: 3px;
+    transition: text-decoration-color var(--dur-fast) var(--ease-standard);
+  }
+  .atp-link:is(:hover, :focus-visible) {
+    text-decoration-color: currentColor;
+  }
+  /* «Начать перевод» мягко пульсирует, как в 1.x. */
+  .atp-start.btn:not(:disabled) {
+    animation: atp-pulse 2.2s var(--ease-standard) infinite;
+  }
+  @keyframes atp-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(var(--success) / 0);
+    }
+    50% {
+      box-shadow: 0 0 22px -4px rgb(var(--success) / 0.45);
+    }
+  }
+  /* Язычок 1.x под карточкой: свернуть. */
+  /* Отступ до ряда «Прогресс · Авто-перевод · Поиск» — внутри сворачиваемой части. */
+  .atp-tab-row {
+    display: flex;
+    justify-content: center;
+    padding-bottom: 12px;
+  }
+  .atp-tab {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 14px;
+    margin-top: -1px;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 10px 10px;
+    background-color: rgb(var(--surface-2));
+    color: rgb(var(--fg-3));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .atp-tab:hover {
+    border-color: var(--line-hover);
+    color: rgb(var(--fg));
+  }
+  /* Строка, в которую только что пришёл авто-перевод: короткая вспышка в цвете ИИ. */
+  .row-flash {
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(
+      90deg,
+      rgb(var(--ai) / 0.24),
+      rgb(var(--ai) / 0.07) 55%,
+      transparent 90%
+    );
+    box-shadow: inset 0 0 0 1px rgb(var(--ai) / 0.35);
+    pointer-events: none;
+    animation: row-flash 900ms var(--ease-standard) forwards;
+  }
+  @keyframes row-flash {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  /* ── Полоса вкладок и панель ───────────────────────────────────── */
+  .editor-rail {
+    display: flex;
+    width: 56px;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding-top: 14px;
+    border-right: 1px solid var(--line-subtle);
+    background-color: rgb(var(--surface-1));
+  }
+  .rail-tab {
+    position: relative;
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .rail-tab:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(255 255 255 / 0.06);
+  }
+  .rail-tab[aria-pressed='true'] {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--surface-3));
+    border-color: var(--line);
+  }
+  .rail-tab[aria-pressed='true']::before {
+    content: '';
+    position: absolute;
+    left: -9px;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background-color: rgb(var(--fg));
+  }
+  .rail-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background-color: rgb(var(--danger));
+    color: rgb(24 8 8);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 17px;
+    text-align: center;
+  }
+  .editor-panel {
+    width: 0;
+    overflow: hidden;
+    border-right: 1px solid var(--line-subtle);
+    background-color: rgb(var(--surface-1) / 0.55);
+    transition: width var(--dur-panel) var(--ease-fluid);
+  }
+  .editor-panel[data-open] {
+    width: 316px;
+  }
+  .editor-panel-body {
+    width: 316px;
+    height: 100%;
+    opacity: 0;
+    transform: translateX(-12px);
+    transition:
+      opacity var(--dur-base) var(--ease-standard),
+      transform var(--dur-panel) var(--ease-fluid);
+  }
+  .editor-panel[data-open] .editor-panel-body {
+    opacity: 1;
+    transform: none;
+  }
+  /* Шапка категории панели: значок в цвете раздела, название и сводка. */
+  .panel-head {
+    --tone: var(--game);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 12px 0;
+    padding: 9px 8px 9px 9px;
+    border: 1px solid rgb(var(--tone) / 0.2);
+    border-radius: 12px;
+    background:
+      linear-gradient(135deg, rgb(var(--tone) / 0.11), rgb(var(--tone) / 0.02) 60%),
+      rgb(var(--surface-2));
+    transition: border-color var(--dur-slow) var(--ease-standard);
+  }
+  .panel-head[data-tab='dictionary'] {
+    --tone: var(--ai);
+  }
+  .panel-head[data-tab='checks'] {
+    --tone: var(--success);
+  }
+  .panel-head[data-alert] {
+    --tone: var(--danger);
+  }
+  .panel-head-icon {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    place-items: center;
+    border: 1px solid rgb(var(--tone) / 0.28);
+    border-radius: 10px;
+    background-color: rgb(var(--tone) / 0.12);
+    color: color-mix(in oklab, rgb(var(--tone)) 70%, white);
+  }
+
+  /* Замечание проверки: строка, «Перейти» и что не так — по пунктам. */
+  .check-card {
+    display: block;
+    width: 100%;
+    padding: 12px 13px;
+    border: 1px solid rgb(var(--danger) / 0.22);
+    border-radius: 12px;
+    background:
+      linear-gradient(135deg, rgb(var(--danger) / 0.07), transparent 60%), rgb(var(--surface-1));
+    text-align: left;
+    transition: border-color var(--dur-fast) var(--ease-standard);
+  }
+  .check-card:hover,
+  .check-card:focus-visible {
+    border-color: rgb(var(--danger) / 0.5);
+  }
+  .check-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgb(var(--fg-3));
+    transition: color var(--dur-fast) var(--ease-standard);
+  }
+  .check-go svg {
+    transition: transform var(--dur-base) var(--ease-spring);
+  }
+  .check-card:hover .check-go {
+    color: rgb(var(--fg));
+  }
+  .check-card:hover .check-go svg {
+    transform: translateX(2px);
+  }
+  .check-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  /* Подпись вида разметки — в цвете её подсветки (как в строках), чтобы связать одно с другим. */
+  .check-code {
+    --kind: var(--danger);
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background-color: rgb(var(--kind) / 0.14);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    color: color-mix(in oklab, rgb(var(--kind)) 75%, white);
+  }
+  .check-code[data-kind='placeholders'] {
+    --kind: 253 224 71;
+  }
+  .check-code[data-kind='lstag'] {
+    --kind: 240 171 252;
+  }
+  .check-code[data-kind='breaks'] {
+    --kind: 125 211 252;
+  }
+  .check-code[data-kind='tags'] {
+    --kind: 252 211 77;
+  }
+  .check-code[data-kind='machine'] {
+    --kind: var(--ai);
+  }
+  .check-token {
+    font-weight: 600;
+  }
+
+  /* Карточка поля мода (1.x): цветная полоса слева и оттенок — изумруд, если заполнено,
+   * янтарь, если пусто, красный — замечание проверки. */
+  .meta-card {
+    --tone: var(--success);
+    position: relative;
+    padding: 13px 13px 13px 17px;
+    border: 1px solid rgb(var(--tone) / 0.2);
+    border-radius: 13px;
+    background:
+      linear-gradient(135deg, rgb(var(--tone) / 0.08), rgb(var(--tone) / 0.015) 55%),
+      rgb(var(--surface-1));
+    transition: border-color var(--dur-slow) var(--ease-standard);
+  }
+  .meta-card[data-state='empty'] {
+    --tone: var(--warning);
+  }
+  .meta-card[data-state='issue'] {
+    --tone: var(--danger);
+  }
+  .meta-card::before {
+    content: '';
+    position: absolute;
+    left: 7px;
+    top: 13px;
+    bottom: 13px;
+    width: 3px;
+    border-radius: 3px;
+    background-color: rgb(var(--tone) / 0.85);
+    transition: background-color var(--dur-slow) var(--ease-standard);
+  }
+  .meta-card-label {
+    display: inline-flex;
+    white-space: nowrap;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--text-label);
+    line-height: var(--text-label--line-height);
+    font-weight: 600;
+    color: rgb(var(--tone));
+  }
+  .meta-original {
+    padding: 7px 11px;
+    border-left: 2px solid rgb(var(--tone) / 0.6);
+    border-radius: 7px;
+    background-color: rgb(0 0 0 / 0.28);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    color: rgb(var(--fg-2));
+  }
+  .meta-expand {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgb(var(--fg-3));
+    transition: color var(--dur-fast) var(--ease-standard);
+  }
+  .meta-expand:hover {
+    color: rgb(var(--fg));
+  }
+  .meta-original[data-empty] {
+    color: rgb(var(--fg-3));
+    font-style: italic;
+  }
+  .meta-input {
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background-color: rgb(0 0 0 / 0.32);
+    color: rgb(var(--fg));
+    font-size: var(--text-body);
+    font-weight: 500;
+    line-height: var(--text-body--line-height);
+    outline: none;
+    transition:
+      border-color var(--dur-base) var(--ease-standard),
+      background-color var(--dur-base) var(--ease-standard);
+  }
+  .meta-input:hover {
+    border-color: var(--line-hover);
+  }
+  .meta-input:focus,
+  .meta-input:focus-within {
+    border-color: rgb(255 255 255 / 0.3);
+    background-color: rgb(0 0 0 / 0.42);
+  }
+  .meta-input::placeholder {
+    color: rgb(var(--fg-3));
+    font-weight: 400;
+  }
+  .meta-action {
+    display: inline-flex;
+    height: 24px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background-color: rgb(0 0 0 / 0.25);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .meta-action:hover {
+    color: rgb(var(--fg));
+    border-color: var(--line-hover);
+  }
+
+  /* ── Рабочая область ───────────────────────────────────────────── */
+  .editor-progress {
+    width: 100%;
+    max-width: 300px;
+    padding: 10px 14px 12px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+  }
+  /* Строка фильтров — пластина, как в 1.x. */
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+  }
+  .filter-chip {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: var(--text-label);
+    font-weight: 500;
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .filter-chip:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(255 255 255 / 0.05);
+  }
+  .filter-chip[aria-pressed='true'] {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--surface-3));
+    border-color: var(--line);
+  }
+  .filter-chip-count {
+    font-size: 11px;
+    color: rgb(var(--fg-3));
+    font-variant-numeric: tabular-nums;
+  }
+  .filter-chip[aria-pressed='true'] .filter-chip-count {
+    color: rgb(var(--fg-2));
+  }
+  /* Фильтр «Авто-перевод» — в цвете ИИ, как кнопка авто-перевода. */
+  .filter-chip[data-tone='ai'] {
+    color: color-mix(in oklab, rgb(var(--ai)) 72%, white);
+  }
+  .filter-chip[data-tone='ai'] .filter-chip-count {
+    color: rgb(var(--ai) / 0.9);
+  }
+  .filter-chip[data-tone='ai']:hover {
+    background-color: rgb(var(--ai) / 0.1);
+  }
+  .filter-chip[data-tone='ai'][aria-pressed='true'] {
+    color: color-mix(in oklab, rgb(var(--ai)) 55%, white);
+    background-color: rgb(var(--ai) / 0.16);
+    border-color: rgb(var(--ai) / 0.4);
+  }
+  .filter-chip-danger {
+    color: rgb(var(--danger));
+  }
+  .filter-chip-danger:hover {
+    color: rgb(var(--danger));
+    background-color: rgb(var(--danger) / 0.1);
+  }
+  .filter-chip-ai {
+    color: color-mix(in oklab, rgb(var(--ai)) 75%, white);
+  }
+  .filter-chip-ai:hover {
+    color: color-mix(in oklab, rgb(var(--ai)) 75%, white);
+    background-color: rgb(var(--ai) / 0.12);
+  }
+
+  /* ── Таблица строк ─────────────────────────────────────────────── */
+  .table-head,
+  .editor-row {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) 120px;
+    column-gap: 16px;
+  }
+  .table-head {
+    align-items: center;
+    padding: 11px 8px 11px 4px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+    font-size: var(--text-overline);
+    line-height: var(--text-overline--line-height);
+    font-weight: 600;
+    letter-spacing: var(--text-overline--letter-spacing);
+    text-transform: uppercase;
+    color: rgb(var(--fg-2));
+  }
+  .head-action {
+    display: inline-flex;
+    height: 26px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background-color: rgb(var(--surface-2));
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .head-action:hover:not(:disabled) {
+    color: rgb(var(--danger));
+    border-color: rgb(var(--danger) / 0.4);
+  }
+  .head-action:disabled {
+    opacity: 0.4;
+  }
+  .table-head-translation {
+    margin-left: -8px;
+    padding-left: 8px;
+    border-left: 1px solid var(--line);
+  }
+
+  /* Высота строки — по оригиналу или переводу, что выше; поле перевода тянется на всю её
+   * высоту, номер и точка — по центру. */
+  .editor-row {
+    position: relative;
+    isolation: isolate;
+    align-items: stretch;
+    padding: 7px 8px 7px 4px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+    transition:
+      border-color var(--dur-base) var(--ease-standard),
+      background-color var(--dur-base) var(--ease-standard);
+  }
+  .editor-row:hover {
+    border-color: var(--line);
+  }
+  .editor-row:focus-within {
+    border-color: var(--line-focus);
+    background-color: rgb(var(--surface-2));
+  }
+  /* Полоса избранного — псевдоэлемент над слоем размытия: тень внутри строки стекло размыло бы. */
+  .editor-row[data-bookmarked]::after {
+    content: '';
+    position: absolute;
+    left: -1px;
+    top: -1px;
+    bottom: -1px;
+    width: 3px;
+    border-radius: 12px 0 0 12px;
+    background-color: rgb(var(--warning) / 0.85);
+    pointer-events: none;
+  }
+  .editor-row[data-issue] {
+    border-color: rgb(var(--danger) / 0.35);
+  }
+  .editor-row[data-issue]:focus-within {
+    border-color: rgb(var(--danger) / 0.65);
+  }
+
+  /* Номер и точка состояния 1.x, отделённые от текста тонкой линией. */
+  .row-number {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+    padding-right: 10px;
+    border-right: 1px solid var(--line-subtle);
+    font-size: var(--text-caption);
+    line-height: 16px;
+    font-weight: 500;
+    color: rgb(var(--fg-3));
+    font-variant-numeric: tabular-nums;
+  }
+  .row-star {
+    color: rgb(var(--warning));
+  }
+  .row-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 9999px;
+    background-color: rgb(var(--warning) / 0.85);
+    transition: background-color var(--dur-slow) var(--ease-standard);
+  }
+  .editor-row[data-translated] .row-dot {
+    background-color: rgb(var(--success) / 0.7);
+  }
+  /* Черновик ИИ: точка в цвете ИИ и тонкая полоса слева, как у избранного. */
+  .editor-row[data-machine] .row-dot {
+    background-color: rgb(var(--ai) / 0.85);
+  }
+  .editor-row[data-machine] {
+    box-shadow: inset 2px 0 0 rgb(var(--ai) / 0.55);
+  }
+  .row-translation {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+  }
+  /* Под полем черновика: что это и два действия. Видно всегда, без наведения. */
+  .row-draft {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 4px;
+    font-size: var(--text-caption);
+    color: color-mix(in oklab, rgb(var(--ai)) 70%, white);
+  }
+  .row-draft-label {
+    margin-right: auto;
+    font-weight: 600;
+  }
+  .row-draft-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding-inline: 8px;
+    border-radius: 7px;
+    font-weight: 600;
+    color: rgb(var(--fg-2));
+    background-color: rgb(var(--ai) / 0.1);
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .row-draft-action:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--ai) / 0.22);
+  }
+  .row-draft-action:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 1px;
+  }
+  /* Над списком черновиков: что это и что с ними делать. */
+  .drafts-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: var(--text-label);
+    line-height: 1.5;
+    color: rgb(var(--fg-2));
+    background-color: rgb(var(--ai) / 0.07);
+    border: 1px solid rgb(var(--ai) / 0.2);
+  }
+  .drafts-note > svg {
+    margin-top: 3px;
+    color: rgb(var(--ai));
+  }
+  /* Закрыть пояснение насовсем: тихий крестик справа, ярче при наведении. */
+  .drafts-note-close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin: -1px -4px 0 0;
+    border-radius: 6px;
+    color: rgb(var(--fg-3));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .drafts-note-close:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--ai) / 0.14);
+  }
+  .drafts-note-close:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 1px;
+  }
+  .editor-row[data-issue] .row-dot {
+    background-color: rgb(var(--danger));
+  }
+
+  .row-original,
+  .string-field-layer,
+  .string-field-input {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    letter-spacing: normal;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+  }
+  /* Оригинал ярко белый, пока строку не перевели, и плавно уходит в серый, когда справа
+   * появился перевод. Вес не меняется: смена цвета не двигает строки. */
+  .row-original {
+    align-self: start;
+    padding: 8px 2px;
+    font-weight: 600;
+    color: rgb(var(--fg));
+    user-select: text;
+    transition: color 420ms var(--ease-standard);
+  }
+  .editor-row[data-translated] .row-original {
+    color: rgb(var(--fg-3));
+  }
+  .editor-row[data-translated]:focus-within .row-original {
+    color: rgb(var(--fg-2));
+  }
+
+  /* Поле перевода — тёмная ниша: подсветка разметки под прозрачным текстом textarea в одной
+   * ячейке сетки, поэтому строки переносятся одинаково, а высота растёт с текстом. */
+  .string-field {
+    display: grid;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background-color: rgb(0 0 0 / 0.3);
+    transition:
+      border-color var(--dur-base) var(--ease-standard),
+      background-color var(--dur-base) var(--ease-standard);
+  }
+  .string-field:hover {
+    border-color: var(--line-hover);
+  }
+  .string-field:focus-within {
+    border-color: rgb(255 255 255 / 0.32);
+    background-color: rgb(0 0 0 / 0.42);
+  }
+  .string-field > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .string-field-layer {
+    padding: 8px 11px;
+    color: rgb(var(--fg));
+    pointer-events: none;
+  }
+  .string-field-input {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 38px;
+    padding: 8px 11px;
+    border: 0;
+    outline: none;
+    resize: none;
+    overflow: hidden;
+    field-sizing: content;
+    background: transparent;
+    color: transparent;
+    caret-color: rgb(var(--fg));
+  }
+  .string-field-input::placeholder {
+    color: rgb(var(--fg-3));
+  }
+  .string-field-input::selection {
+    background-color: rgb(255 255 255 / 0.22);
+    color: transparent;
+  }
+
+  /* Разметка BG3, цвета 1.x: LSTag — фуксия, <br> — голубой, прочие теги — янтарь,
+   * плейсхолдеры [1] — жёлтый. Только цвет: ширина глифов совпадает с textarea. */
+  .tok-lstag {
+    color: rgb(240 171 252);
+  }
+  .tok-break {
+    color: rgb(125 211 252);
+  }
+  .tok-tag {
+    color: rgb(252 211 77);
+  }
+  .tok-placeholder {
+    color: rgb(253 224 71);
+  }
+  .row-original .tok-lstag,
+  .row-original .tok-break,
+  .row-original .tok-tag,
+  .row-original .tok-placeholder {
+    transition: opacity 420ms var(--ease-standard);
+  }
+  .editor-row[data-translated]
+    .row-original
+    :is(.tok-lstag, .tok-break, .tok-tag, .tok-placeholder) {
+    opacity: 0.6;
+  }
+  .tok-mark {
+    border-radius: 2px;
+    background-color: rgb(252 211 77 / 0.32);
+    color: inherit;
+  }
+
+  /* Действия строки видны при наведении и фокусе; включённые (избранное) — всегда. */
+  .row-actions {
+    align-self: start;
+    display: flex;
+    justify-content: flex-end;
+    gap: 2px;
+    padding-top: 5px;
+  }
+  .row-action {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    border-radius: 8px;
+    color: rgb(var(--fg-2));
+    opacity: 0;
+    transition:
+      opacity var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .editor-row:hover .row-action,
+  .editor-row:focus-within .row-action,
+  .row-action:focus-visible,
+  .row-action[data-on] {
+    opacity: 1;
+  }
+  .row-action:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(255 255 255 / 0.08);
+  }
+  .row-action[data-on] {
+    color: rgb(var(--warning));
+  }
+  .row-action[data-on][data-tone='ai'] {
+    color: rgb(var(--ai));
+  }
+  .row-action:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: -2px;
+  }
+
+  /* ── Жидкое стекло ─────────────────────────────────────────────────
+   * Сквозь панели видна размытая точечная сетка (как у зоны открытия мода): шапка — стекло
+   * с размытием 4 px, колонка и пластины — матовые 2 px. Кнопки и строки без
+   * размытия: они меняются при наведении (правило «призрака»), им — полупрозрачная заливка. */
+  .editor-dots {
+    display: none;
+  }
+  /* Сетка ровная по всему редактору: под шапкой и колонкой она тоже должна быть, иначе
+   * стеклу нечего размывать. */
+  :where([data-theme='glass']) .editor-dots.dot-field {
+    display: block;
+    /* Мягче, чем в хабе игры: сетка — фон для стекла, а не узор, который отвлекает. */
+    background-image: radial-gradient(circle, rgb(255 255 255 / 0.085) 0.6px, transparent 1.7px);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  :where([data-theme='glass']) .editor-root {
+    background-color: transparent;
+  }
+  :where([data-theme='glass']) .editor-topbar {
+    background-color: rgb(var(--glass-strong) / 0.5);
+    -webkit-backdrop-filter: blur(4px) saturate(1.15);
+    backdrop-filter: blur(4px) saturate(1.15);
+    border-bottom-color: rgb(255 255 255 / 0.08);
+  }
+  :where([data-theme='glass']) :is(.editor-rail, .editor-panel) {
+    background-color: rgb(var(--glass) / 0.3);
+    -webkit-backdrop-filter: blur(var(--frost-blur));
+    backdrop-filter: blur(var(--frost-blur));
+    border-right-color: rgb(255 255 255 / 0.07);
+  }
+  :where([data-theme='glass'])
+    :is(.editor-progress, .filter-bar, .table-head, .panel-head, .atp-card) {
+    background-color: rgb(var(--glass) / var(--frost-fill));
+    -webkit-backdrop-filter: blur(var(--frost-blur));
+    backdrop-filter: blur(var(--frost-blur));
+    border-color: rgb(255 255 255 / 0.08);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--glint));
+  }
+  :where([data-theme='glass']) .meta-card {
+    background-color: rgb(var(--glass) / 0.6);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  }
+  :where([data-theme='glass']) .editor-row {
+    background-color: rgb(var(--glass) / 0.6);
+    border-color: rgb(255 255 255 / 0.07);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  }
+  :where([data-theme='glass']) .editor-row:focus-within {
+    background-color: rgb(var(--glass) / 0.8);
+    border-color: var(--line-focus);
+  }
+  :where([data-theme='glass'])
+    :is(.tool-button.btn, .tool-text-button.btn, .tool-exit, div.tool-button) {
+    background-color: rgb(255 255 255 / 0.05);
+    border-color: rgb(255 255 255 / 0.1);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  }
+
+  /* Неподвижный слой размытия внутри элемента, который меняется при наведении и фокусе
+   * (строка, «Авто-перевод», поиск): заливка остаётся на самом элементе, под слоем. В
+   * «Минимализме» слоя нет — там нечего размывать. Строки размыты сильно: сквозь текст
+   * сетка почти не видна. */
+  .editor-frost {
+    display: none;
+  }
+  :where([data-theme='glass']) .editor-frost {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  :where([data-theme='glass']) .editor-row > .editor-frost {
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  :where([data-theme='glass']) .editor-status {
+    background-color: rgb(var(--glass-strong) / 0.55);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-top-color: rgb(255 255 255 / 0.07);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-panel,
+  .editor-panel-body {
+    transition: none;
+  }
+  .ai-run::before,
+  .atp-grow,
+  .atp-start.btn,
+  .atp-slot .ai-line::after,
+  .atp[data-open] .atp-rise {
+    animation: none;
+  }
+  .atp,
+  .atp-card,
+  .atp-slot .ai-line,
+  .atp-trigger.btn {
+    transition: none;
+  }
+  .row-flash {
+    display: none;
+  }
+}
+:root[data-motion='reduced'] .editor-panel,
+:root[data-motion='reduced'] .editor-panel-body,
+:root[data-motion='reduced'] .topbar-side {
+  transition: none;
+}
+:root[data-motion='reduced'] :is(.atp-grow, .atp-start.btn, .atp-rise) {
+  animation: none;
+}
+:root[data-motion='reduced'] .ai-run::before,
+:root[data-motion='reduced'] .atp-slot .ai-line::after {
+  animation: none;
+}
+:root[data-motion='reduced'] :is(.atp, .atp-card, .atp-slot .ai-line, .atp-trigger.btn) {
+  transition: none;
+}
+:root[data-motion='reduced'] .row-flash {
+  display: none;
+}

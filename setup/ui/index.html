@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'"
+    />
+    <title>ULTIMA</title>
+    <link rel="stylesheet" href="setup.css" />
+    <script src="iskra.js" defer></script>
+    <script src="setup.js" defer></script>
+  </head>
+  <body>
+    <div class="frame" id="frame">
+      <header class="titlebar" data-drag>
+        <img class="titlebar-logo" src="logo.webp" alt="" draggable="false" />
+        <span class="titlebar-name">ULTIMA</span>
+        <span class="titlebar-sep"></span>
+        <span class="titlebar-sub" data-t="titleSub"></span>
+        <div class="titlebar-actions">
+          <div class="lang" role="group" aria-label="Language">
+            <button type="button" data-lang="ru">RU</button>
+            <button type="button" data-lang="en">EN</button>
+          </div>
+          <button type="button" class="win-btn" data-action="minimize" data-t-label="minimize">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7" /></svg>
+          </button>
+          <button type="button" class="win-btn win-close" data-action="close" data-t-label="close">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+          </button>
+        </div>
+      </header>
+      <main class="layout">
+        <aside class="side">
+          <div class="iskra-stage" data-action="poke">
+            <div class="iskra" id="iskra"></div>
+            <div class="sparks" id="sparks" aria-hidden="true"></div>
+          </div>
+          <div class="bubble" id="bubble">
+            <small>Искра</small>
+            <!-- Текст печатается: невидимая копия держит размер пузыря, чтобы он не прыгал. -->
+            <p class="bubble-text" aria-hidden="true">
+              <span class="bubble-ghost" id="bubble-ghost"></span>
+              <span id="bubble-text"></span>
+            </p>
+            <p class="sr-only" id="bubble-live" aria-live="polite"></p>
+          </div>
+          <div class="side-version" id="side-version"></div>
+        </aside>
+        <section class="content">
+          <ol class="steps" id="steps"></ol>
+          <div class="screen" id="screen"></div>
+        </section>
+      </main>
+    </div>
+    <div class="modal" id="modal" hidden>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <header class="modal-head">
+          <div class="modal-tabs" id="modal-tabs"></div>
+          <button type="button" class="win-btn" data-action="modal-close" data-t-label="close">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+          </button>
+        </header>
+        <h2 class="sr-only" id="modal-title"></h2>
+        <pre class="modal-text" id="modal-text"></pre>
+      </div>
+    </div>
+  </body>
+</html>

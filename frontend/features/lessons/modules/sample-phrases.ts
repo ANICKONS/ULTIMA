@@ -1,0 +1,128 @@
+// «Переведи за меня» в уроке «Редактор»: готовые переводы коротких строк пробных модов (BG3 и
+// MSC) на языки, которые можно выбрать для проекта. Искра печатает такой перевод в строку сама:
+// человек видит, как это работает, и не сочиняет перевод на тренировке. У своего мода готового
+// перевода нет — кнопки нет, строку переводят сами.
+
+type Phrases = Readonly<Record<string, string>>;
+
+const PHRASES: Readonly<Record<string, Phrases>> = {
+  // Baldur's Gate 3
+  "Scholar's Satchel": {
+    ru: 'Сумка учёного',
+    uk: 'Сумка вченого',
+    de: 'Gelehrtentasche',
+    fr: 'Besace du lettré',
+    es: 'Morral del erudito',
+    it: 'Bisaccia dello studioso',
+    pl: 'Torba uczonego',
+    pt: 'Bolsa do erudito',
+    tr: 'Âlimin Çantası',
+    ja: '学者の鞄',
+    ko: '학자의 가방',
+    zh: '学者的挎包',
+  },
+  'Quick Study': {
+    ru: 'Быстрое изучение',
+    uk: 'Швидке вивчення',
+    de: 'Schnelles Studium',
+    fr: 'Étude rapide',
+    es: 'Estudio rápido',
+    it: 'Studio rapido',
+    pl: 'Szybka nauka',
+    pt: 'Estudo rápido',
+    tr: 'Hızlı Çalışma',
+    ja: '速習',
+    ko: '빠른 연구',
+    zh: '速学',
+  },
+  'Ink Bottle': {
+    ru: 'Чернильница',
+    uk: 'Чорнильниця',
+    de: 'Tintenfass',
+    fr: 'Encrier',
+    es: 'Tintero',
+    it: 'Calamaio',
+    pl: 'Kałamarz',
+    pt: 'Tinteiro',
+    tr: 'Mürekkep Şişesi',
+    ja: 'インク瓶',
+    ko: '잉크병',
+    zh: '墨水瓶',
+  },
+  'Not enough ink.': {
+    ru: 'Не хватает чернил.',
+    uk: 'Не вистачає чорнила.',
+    de: 'Nicht genug Tinte.',
+    fr: "Pas assez d'encre.",
+    es: 'No hay suficiente tinta.',
+    it: 'Inchiostro insufficiente.',
+    pl: 'Za mało atramentu.',
+    pt: 'Tinta insuficiente.',
+    tr: 'Yeterli mürekkep yok.',
+    ja: 'インクが足りない。',
+    ko: '잉크가 부족합니다.',
+    zh: '墨水不足。',
+  },
+  // My Summer Car
+  'Coffee thermos': {
+    ru: 'Термос с кофе',
+    uk: 'Термос з кавою',
+    de: 'Kaffee-Thermoskanne',
+    fr: 'Thermos de café',
+    es: 'Termo de café',
+    it: 'Thermos di caffè',
+    pl: 'Termos z kawą',
+    pt: 'Garrafa térmica de café',
+    tr: 'Kahve termosu',
+    ja: 'コーヒーの魔法瓶',
+    ko: '커피 보온병',
+    zh: '咖啡保温瓶',
+  },
+  'Drink coffee': {
+    ru: 'Выпить кофе',
+    uk: 'Випити кави',
+    de: 'Kaffee trinken',
+    fr: 'Boire du café',
+    es: 'Beber café',
+    it: 'Bevi il caffè',
+    pl: 'Wypij kawę',
+    pt: 'Beber café',
+    tr: 'Kahve iç',
+    ja: 'コーヒーを飲む',
+    ko: '커피 마시기',
+    zh: '喝咖啡',
+  },
+  'Show the cup counter': {
+    ru: 'Показывать счётчик чашек',
+    uk: 'Показувати лічильник чашок',
+    de: 'Tassenzähler anzeigen',
+    fr: 'Afficher le compteur de tasses',
+    es: 'Mostrar el contador de tazas',
+    it: 'Mostra il contatore delle tazze',
+    pl: 'Pokaż licznik filiżanek',
+    pt: 'Mostrar o contador de xícaras',
+    tr: 'Fincan sayacını göster',
+    ja: 'カップカウンターを表示',
+    ko: '컵 카운터 표시',
+    zh: '显示杯数计数器',
+  },
+  'You feel awake again.': {
+    ru: 'Вы снова бодры.',
+    uk: 'Ви знову бадьорі.',
+    de: 'Du bist wieder wach.',
+    fr: 'Vous voilà de nouveau éveillé.',
+    es: 'Vuelves a sentirte despierto.',
+    it: 'Ti senti di nuovo sveglio.',
+    pl: 'Znów czujesz się rześko.',
+    pt: 'Você se sente desperto de novo.',
+    tr: 'Yeniden uyanık hissediyorsun.',
+    ja: 'また目が覚めた。',
+    ko: '다시 정신이 맑아졌다.',
+    zh: '你又清醒了。',
+  },
+};
+
+/** Готовый перевод строки пробного мода на язык проекта; нет — `null`. */
+export function samplePhrase(original: string, language: string): string | null {
+  return PHRASES[original.trim()]?.[language] ?? null;
+}

@@ -1,37 +1,177 @@
-ULTIMA - PROPRIETARY LICENSE AGREEMENT
+ULTIMA — END USER LICENSE AGREEMENT
+Copyright (c) 2026 ANICKON. All rights reserved.
 
-Copyright (c) 2024 ANICKON
+1. ACCEPTANCE OF TERMS
+By installing, copying, or otherwise using the ULTIMA software ("Software"),
+you agree to be bound by the terms of this License Agreement. If you do not
+agree to these terms, do not install or use the Software.
 
-This software and its source code are proprietary and owned by ANICKON. By installing,
-using, or accessing BG3 ULTIMA (the "Software"), you agree to the following terms:
+2. LICENSE GRANT
+The developer grants you a personal, non-exclusive, non-transferable license
+to install and use the Software on any number of devices that you personally
+own or control, solely for your own non-commercial purposes related to
+creating, editing, or managing mod localizations for the supported games:
+Baldur's Gate 3, My Summer Car and other games added to the Software later.
 
-PERMITTED USE:
-- You may install and use the Software on any number of devices you own or control
-- You may use the Software for personal, non-commercial work related to creating and editing
-  Baldur's Gate 3 mod localizations
-- You may create, edit, and distribute translations produced with the Software
-- You may share the resulting localization files under the licenses of the original mods
+3. INTELLECTUAL PROPERTY
+The Software, including its source code, user interface, dictionaries, and
+associated assets, is the intellectual property of ANICKON and is protected
+by copyright law and international treaties. Game titles are trademarks of
+their respective owners: Baldur's Gate 3 of Larian Studios, My Summer Car of
+Amistech Games. ULTIMA is an independent fan project and is not affiliated
+with, endorsed by, or sponsored by the developers or publishers of these
+games.
 
-RESTRICTIONS:
-- You may NOT fork the repository or create derivative projects based on this code
-- You may NOT modify the source code of the Software
-- You may NOT sell, rent, lease, or sublicense the Software itself
-- You may NOT reverse-engineer, decompile, or disassemble the Software, except as permitted by law
-- You may NOT remove or alter copyright notices or other proprietary markings
-- You may NOT use the Software to distribute malware or violate third-party rights
+4. PERMITTED USE
+You may:
+  - Use the Software for personal and non-commercial translation work.
+  - Create, edit, and distribute mod translations produced with the Software.
+  - Share the resulting localization files under the licenses applicable to
+    the original mod content you translate.
 
-INTELLECTUAL PROPERTY:
-The Software, including its source code, user interface, D&D dictionary, and associated assets,
-is owned by ANICKON and protected by copyright law. Baldur's Gate 3 is a trademark of Larian Studios.
-ULTIMA is an independent fan project and is not affiliated with Larian Studios.
+5. RESTRICTIONS
+You may NOT:
+  - Sell, rent, lease, or sublicense the Software itself.
+  - Reverse-engineer, decompile, or disassemble the Software, except to the
+    extent that such activity is expressly permitted by applicable law.
+  - Remove or alter any copyright, trademark, or attribution notices.
+  - Use the Software to distribute malware or to violate the rights of others.
 
-DISCLAIMER:
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. ANICKON IS NOT LIABLE FOR
-ANY LOSS OF DATA, PROFITS, OR OTHER DAMAGES ARISING FROM THE USE OF THIS SOFTWARE.
+6. THIRD-PARTY SERVICES
+The Software may integrate third-party services (Discord authentication,
+translation APIs, Ollama local AI runtime, GitHub updates). Use of these
+services is subject to their respective terms and privacy policies. The
+developer is not responsible for third-party availability or content.
 
-TERMINATION:
-This license is effective until terminated. Breaching these terms automatically revokes your rights,
-and you must cease using the Software and remove it from your devices.
+7. USER DATA
+The Software stores its configuration, dictionaries, and project data
+locally on your device, typically under %APPDATA%\ULTIMA. No personal data
+is sent to the developer without your explicit action (for example, signing
+in via Discord). You are responsible for backing up your own project files.
 
-CONTACT:
-Questions about this license can be directed to the project's GitHub repository or Discord community.
+8. UPDATES
+The Software may check for and install updates automatically from the
+official GitHub release channel (github.com/ANICKONS/ULTIMA). You may
+disable automatic updates in the application settings at any time.
+
+9. DISCLAIMER OF WARRANTIES
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+
+10. LIMITATION OF LIABILITY
+IN NO EVENT SHALL THE DEVELOPER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING
+FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE. THIS INCLUDES LOSS OF DATA, LOSS OF PROFITS,
+OR INTERRUPTION OF WORK.
+
+11. TERMINATION
+This License Agreement is effective until terminated. Your rights under
+this License will terminate automatically if you fail to comply with any
+of its terms. Upon termination you must cease all use of the Software and
+destroy all copies.
+
+12. GOVERNING LAW
+This License Agreement shall be interpreted in accordance with generally
+accepted principles of international copyright law.
+
+13. CONTACT
+Questions about this License may be directed to the developer through the
+project's Discord community or GitHub repository.
+
+By proceeding with the installation you confirm that you have read,
+understood, and agreed to the terms above.
+
+------------------------------------------------------------------------
+
+ULTIMA — ЛИЦЕНЗИОННОЕ СОГЛАШЕНИЕ С КОНЕЧНЫМ ПОЛЬЗОВАТЕЛЕМ
+Copyright (c) 2026 ANICKON. Все права защищены.
+
+1. ПРИНЯТИЕ УСЛОВИЙ
+Устанавливая, копируя или иным образом используя программное обеспечение
+ULTIMA (далее — «Программа»), вы принимаете условия настоящего
+Соглашения. Если вы не согласны с ними — не устанавливайте и не используйте
+Программу.
+
+2. ПРЕДОСТАВЛЕНИЕ ЛИЦЕНЗИИ
+Разработчик предоставляет вам персональную, неисключительную и
+непередаваемую лицензию на установку и использование Программы на любом
+количестве принадлежащих или подконтрольных вам устройств исключительно в
+личных некоммерческих целях, связанных с созданием, редактированием и
+управлением локализациями модов для поддерживаемых игр: Baldur's Gate 3,
+My Summer Car и других игр, которые появятся в Программе.
+
+3. ИНТЕЛЛЕКТУАЛЬНАЯ СОБСТВЕННОСТЬ
+Программа, включая её исходный код, интерфейс, словари и сопутствующие
+ресурсы, является интеллектуальной собственностью ANICKON и защищена
+законами об авторском праве и международными соглашениями. Названия игр —
+товарные знаки их правообладателей: Baldur's Gate 3 — Larian Studios,
+My Summer Car — Amistech Games. ULTIMA — независимый фанатский проект, не
+аффилированный с разработчиками и издателями этих игр и не поддерживаемый
+ими.
+
+4. РАЗРЕШЁННОЕ ИСПОЛЬЗОВАНИЕ
+Вы вправе:
+  - Использовать Программу для личной некоммерческой работы над переводами.
+  - Создавать, редактировать и распространять переводы модов, созданные в
+    Программе.
+  - Делиться получившимися файлами локализации в соответствии с лицензиями
+    оригинальных модов, которые вы переводите.
+
+5. ОГРАНИЧЕНИЯ
+Вы не имеете права:
+  - Продавать, сдавать в аренду или сублицензировать саму Программу.
+  - Осуществлять реверс-инжиниринг, декомпиляцию или дизассемблирование
+    Программы, кроме случаев, прямо разрешённых применимым законом.
+  - Удалять или изменять любые уведомления об авторских правах и
+    товарных знаках.
+  - Использовать Программу для распространения вредоносного ПО или
+    нарушения прав третьих лиц.
+
+6. СТОРОННИЕ СЕРВИСЫ
+Программа может использовать сторонние сервисы (авторизация через Discord,
+сервисы перевода, локальное AI-окружение Ollama, обновления с GitHub).
+Использование таких сервисов регулируется их собственными условиями и
+политиками конфиденциальности. Разработчик не несёт ответственности за их
+доступность или содержимое.
+
+7. ПОЛЬЗОВАТЕЛЬСКИЕ ДАННЫЕ
+Программа хранит конфигурацию, словари и данные проектов локально на
+вашем устройстве, как правило — в папке %APPDATA%\ULTIMA. Никакие
+персональные данные не передаются разработчику без вашего явного действия
+(например, входа через Discord). Вы самостоятельно несёте ответственность
+за резервное копирование своих файлов.
+
+8. ОБНОВЛЕНИЯ
+Программа может автоматически проверять и устанавливать обновления с
+официального канала выпусков на GitHub (github.com/ANICKONS/ULTIMA).
+Автообновления можно отключить в настройках Программы в любой момент.
+
+9. ОТКАЗ ОТ ГАРАНТИЙ
+ПРОГРАММА ПРЕДОСТАВЛЯЕТСЯ «КАК ЕСТЬ», БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ, ЯВНЫХ
+ИЛИ ПОДРАЗУМЕВАЕМЫХ, ВКЛЮЧАЯ ГАРАНТИИ КОММЕРЧЕСКОЙ ПРИГОДНОСТИ,
+ПРИГОДНОСТИ ДЛЯ ОПРЕДЕЛЁННОЙ ЦЕЛИ И ОТСУТСТВИЯ НАРУШЕНИЙ.
+
+10. ОГРАНИЧЕНИЕ ОТВЕТСТВЕННОСТИ
+НИ ПРИ КАКИХ ОБСТОЯТЕЛЬСТВАХ РАЗРАБОТЧИК НЕ НЕСЁТ ОТВЕТСТВЕННОСТИ ЗА
+ЛЮБЫЕ ПРЕТЕНЗИИ, УБЫТКИ ИЛИ ИНУЮ ОТВЕТСТВЕННОСТЬ, ВОЗНИКАЮЩУЮ ИЗ
+ИСПОЛЬЗОВАНИЯ ПРОГРАММЫ ИЛИ СВЯЗАННУЮ С НЕЙ, ВКЛЮЧАЯ ПОТЕРЮ ДАННЫХ,
+ПОТЕРЮ ПРИБЫЛИ ИЛИ ПЕРЕБОИ В РАБОТЕ.
+
+11. ПРЕКРАЩЕНИЕ ДЕЙСТВИЯ
+Настоящее Соглашение действует до его прекращения. Ваши права по данному
+Соглашению автоматически прекращаются при нарушении любого из его
+условий. После прекращения вы обязаны прекратить использование Программы
+и уничтожить все её копии.
+
+12. ПРИМЕНИМОЕ ПРАВО
+Настоящее Соглашение толкуется в соответствии с общепринятыми нормами
+международного авторского права.
+
+13. КОНТАКТЫ
+Вопросы по Соглашению можно направлять разработчику через Discord-сообщество
+проекта или репозиторий на GitHub.
+
+Продолжая установку, вы подтверждаете, что прочитали, поняли и принимаете
+условия выше.

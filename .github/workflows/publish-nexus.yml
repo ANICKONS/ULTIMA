@@ -1,7 +1,7 @@
 name: Publish to Nexus Mods
 
 # Publishes the ULTIMA installer to a Nexus Mods page when a GitHub Release is
-# published (the release is created by `npm run release` → electron-builder),
+# published (2.0: `npm run dist`, then a draft release with all files is published once),
 # using the official Nexus Upload API action (Nexus-Mods/upload-action).
 #
 # ── Disabled until configured ────────────────────────────────────────────────
@@ -47,8 +47,8 @@ jobs:
         run: |
           gh release download "${{ steps.meta.outputs.tag }}" \
             --repo "${{ github.repository }}" \
-            --pattern "*.exe" --dir ./dist-nexus
-          installer=$(ls ./dist-nexus/*.exe | head -n1)
+            --pattern "ULTIMA-Setup-*.exe" --dir ./dist-nexus
+          installer=$(ls ./dist-nexus/ULTIMA-Setup-*.exe | head -n1)
           echo "file=$installer" >> "$GITHUB_OUTPUT"
         id: dl
 
@@ -66,7 +66,7 @@ jobs:
 
       - name: Upload to Nexus Mods (Baldur's Gate 3 page)
         if: ${{ vars.NEXUSMODS_FILE_ID != '' }}
-        uses: Nexus-Mods/upload-action@63b8e77630af2d367f4c5bb27a5f5f926485d427 # main, 2026-11-23 
+        uses: Nexus-Mods/upload-action@63b8e77630af2d367f4c5bb27a5f5f926485d427 # main, 2026-11-23
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUSMODS_FILE_ID }}
@@ -77,7 +77,7 @@ jobs:
 
       - name: Upload to Nexus Mods (My Summer Car page)
         if: ${{ vars.NEXUSMODS_FILE_ID_MSC != '' }}
-        uses: Nexus-Mods/upload-action@63b8e77630af2d367f4c5bb27a5f5f926485d427 # main, 2026-11-23 
+        uses: Nexus-Mods/upload-action@63b8e77630af2d367f4c5bb27a5f5f926485d427 # main, 2026-11-23
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUSMODS_FILE_ID_MSC }}
