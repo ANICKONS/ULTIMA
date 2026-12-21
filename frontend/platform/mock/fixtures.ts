@@ -1,5 +1,6 @@
 // Данные заглушки. Описания игр повторяют backend/games/*/index.ts.
 import type { GameDescriptor, GameId, ToolStatus } from '@shared/games';
+import type { MenuAuthorRequest, MenuField, MenuPlace } from '@shared/mod-menu';
 import type { Project, ProjectDocument, ProjectSummary } from '@shared/projects';
 import type { ModpackProfileSummary, ModpackScanSummary } from '@shared/modpacks';
 
@@ -206,6 +207,7 @@ export const MOCK_MO2_SCAN: ModpackScanSummary = {
   loadOrder: true,
   conflicts: 0,
   strings: 84_512,
+  mcm: 214,
   vanillaSame: 41_230,
   native: 12_340,
   sourceFiles: 1_104,
@@ -299,6 +301,147 @@ const MSC_TECHNICAL = new Map<number, string>([
   [8, 'fuel_tank_cap'],
 ]);
 
+/** Проект превью с меню настроек мода (MCM): Reckless Attack 5e. */
+const MENU_PROJECT = '6f1c2a4e-0b55-4d8e-9a61-1a2b3c4d5e03';
+
+/** Меню настроек мода превью: текст, перевод (нет — ещё не переведено) и место в меню. */
+const MOCK_MENU: readonly { text: string; ru?: string; menu: MenuPlace }[] = (() => {
+  const owner = 'recklessattack5e';
+  const rows: [
+    MenuPlace['kind'],
+    string,
+    string | null,
+    string[],
+    MenuField,
+    string,
+    string?,
+    [number, number]?,
+  ][] = [
+    [
+      'mod',
+      'mod',
+      null,
+      [],
+      'description',
+      'Reckless Attack as in the 5e rules: Advantage for you and for your enemies.',
+    ],
+    ['tab', 'general', 'General', [], 'name', 'General', 'Общее'],
+    [
+      'setting',
+      'enabled',
+      'Enable Reckless Attack',
+      ['General'],
+      'name',
+      'Enable Reckless Attack',
+      'Включить безрассудную атаку',
+    ],
+    [
+      'setting',
+      'enabled',
+      'Enable Reckless Attack',
+      ['General'],
+      'tooltip',
+      'Turn off to restore the vanilla behaviour.',
+    ],
+    ['setting', 'duration', 'Duration', ['General'], 'name', 'Duration'],
+    [
+      'setting',
+      'duration',
+      'Duration',
+      ['General'],
+      'description',
+      'How long enemies keep Advantage against you.',
+    ],
+    [
+      'setting',
+      'duration',
+      'Duration',
+      ['General'],
+      'choice',
+      'Until your next turn',
+      undefined,
+      [1, 2],
+    ],
+    ['setting', 'duration', 'Duration', ['General'], 'choice', 'One round', undefined, [2, 2]],
+    ['section', 'advanced', 'Advanced', ['General'], 'name', 'Advanced'],
+    ['setting', 'debug', 'Debug log', ['General', 'Advanced'], 'name', 'Debug log'],
+    [
+      'setting',
+      'debug',
+      'Debug log',
+      ['General', 'Advanced'],
+      'tooltip',
+      'Writes extra lines to the Script Extender console.',
+    ],
+  ];
+  return rows.map(([kind, id, name, path, field, text, ru, choice], order) => ({
+    text,
+    ...(ru === undefined ? {} : { ru }),
+    menu: {
+      kind,
+      item: `${owner}/${kind === 'mod' ? 'mod' : `${kind}:${id}`}`,
+      name,
+      path,
+      // В превью первая — вкладка, ниже — разделы.
+      pathKinds: path.map((_, index) => (index === 0 ? ('tab' as const) : ('section' as const))),
+      field,
+      ...(choice === undefined ? {} : { choice: { index: choice[0], count: choice[1] } }),
+      order,
+      // В превью у описания мода и у «Debug log» нет кода перевода в файле меню мода.
+      ...(kind === 'mod' || id === 'debug' ? { noHandle: true as const } : {}),
+    },
+  }));
+})();
+
+/** Просьба к автору мода в превью: строки меню без кода перевода (`noHandle`). */
+export function mockMenuRequests(projectId: string): MenuAuthorRequest[] {
+  if (projectId !== MENU_PROJECT) return [];
+  const strings = MOCK_MENU.filter((item) => item.menu.noHandle === true);
+  return [
+    {
+      owner: 'RecklessAttack5e',
+      mod: 'Reckless Attack 5e',
+      strings: strings.length,
+      letter: mockMenuLetter(
+        'Reckless Attack 5e',
+        strings.map((item) => item.text),
+      ),
+    },
+  ];
+}
+
+/** Письмо автору в превью: того же вида, что готовит backend (mcm.ts `menuAuthorRequest`). */
+export function mockMenuLetter(mod: string, texts: readonly string[]): string {
+  const handle = (index: number) =>
+    `h0a1b2c3dg4e5fg6a7bg8c9dg0e1f2a3b4c${String(index).padStart(2, '0')}`;
+  return [
+    'Hi!',
+    '',
+    `I'm translating ${mod} into Russian. ${texts.length} texts in MCM_blueprint.json have no localization handle, so a translation can change them only by replacing your whole blueprint file. The game then hides the translation from its mod list.`,
+    '',
+    'Could you add these handles? Nothing changes for players: when a handle has no localized string, MCM shows the same text as now.',
+    '',
+    'Top level of the file (mod description):',
+    `"Handles": {\n  "DescriptionHandle": "${handle(0)}"\n}`,
+    '',
+    'Setting "Debug log" (id "debug"):',
+    `"Handles": {\n  "NameHandle": "${handle(1)}",\n  "TooltipHandle": "${handle(2)}"\n}`,
+    '',
+    'Optional, if you keep English texts in a localization file:',
+    '',
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<contentList>',
+    ...texts.map(
+      (text, index) => `\t<content contentuid="${handle(index)}" version="1">${text}</content>`,
+    ),
+    '</contentList>',
+    '',
+    'The handles were generated by ULTIMA from your mod folder and element IDs, so every translation made with it uses the same ones. I can send you the whole MCM_blueprint.json with these changes if that is easier.',
+    '',
+    'Thank you!',
+  ].join('\n');
+}
+
 export interface MockDocument {
   project: Project;
   strings: ProjectDocument['strings'];
@@ -318,8 +461,10 @@ export function createMockDocument(summary: ProjectSummary): MockDocument {
       });
     });
   }
-  // Строки пробного мода уже есть — выдуманные не нужны.
-  const count = strings.length > 0 ? 0 : summary.total;
+  // Строки пробного мода уже есть — выдуманные не нужны. У проекта с меню настроек часть строк —
+  // меню (в конце, как в снимке).
+  const menu = summary.id === MENU_PROJECT ? MOCK_MENU : [];
+  const count = strings.length > 0 ? 0 : Math.max(0, summary.total - menu.length);
   for (let index = 0; index < count; index += 1) {
     const sample = SAMPLES[index % SAMPLES.length] ?? ['', ''];
     const round = Math.floor(index / SAMPLES.length);
@@ -340,6 +485,11 @@ export function createMockDocument(summary: ProjectSummary): MockDocument {
     if (technical !== undefined)
       strings.push({ key: `${key}t`, text: technical, kind: 'technical' });
   }
+  menu.forEach((item, index) => {
+    const key = `hmcm${String(index).padStart(4, '0')}g7a2bg4c3dg9e1fg${summary.id.slice(-12)}`;
+    strings.push({ key, text: item.text, menu: item.menu });
+    if (item.ru !== undefined) translations[key] = item.ru;
+  });
   const base = summary.sourceName.replace(/\.[^.]+$/, '');
   const extension = summary.sourceName.slice(summary.sourceName.lastIndexOf('.') + 1);
   const format =

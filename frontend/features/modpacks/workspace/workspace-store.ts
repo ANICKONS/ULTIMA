@@ -20,6 +20,12 @@ import { call } from '../../../platform/ipc';
 import { createStore, type Store } from '../../../shared/store';
 
 export const PAGE_SIZE = 200;
+
+/**
+ * Открытый экран сборки: уроки смотрят, какой фильтр выбран и сколько в нём строк (экран
+ * ставит его, пока открыт).
+ */
+export const activeWorkspace = createStore<Workspace | null>(null);
 /** Пауза после ввода, после которой правка сохраняется. */
 const SAVE_DELAY_MS = 700;
 /** Числа фильтров и очередь модов — после последней правки в серии. */

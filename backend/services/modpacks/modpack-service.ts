@@ -3,7 +3,7 @@
 // и установка в MO2 в main. Папки MO2 пишет только установка.
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { GameId } from '@shared/games';
 import type {
   ModpackChangeKind,
@@ -17,6 +17,7 @@ import type {
   ModpackPackReport,
   ModpackMod,
   ModpackProfileSummary,
+  ModpackRedo,
   ModpackRevision,
   ModpackRow,
   ModpackRows,
@@ -26,15 +27,17 @@ import type {
   ModpackSummary,
   ModpackTarget,
 } from '@shared/modpacks';
-import { modpackVersion } from '@shared/modpacks';
-import type { TranslationResult } from '@shared/translation';
+import { MODPACK_FIX_ENGINE, modpackVersion } from '@shared/modpacks';
+import type { TranslationMemoryUnit, TranslationResult } from '@shared/translation';
 import { AppError, isAppError, throwIfAborted } from '../../core/errors';
+import { writeFileAtomic } from '../../core/atomic';
 import { sanitizeFileName } from '../../core/fs-safe';
 import { isProcessRunning } from '../../core/running';
 import type { Logger } from '../../core/log-types';
 import type { AppPaths } from '../../core/paths';
 import type {
   GameModule,
+  MenuAuthorFile,
   ModpackInstance,
   ModpackPassport,
   ModpackSource as GameModpackSource,
@@ -63,16 +66,20 @@ import {
 import { analyze, memoryOf, nativeIssuesOf, prefill, queueOf } from './progress';
 import { changesPage, diffScans, summaryOfRevision, type RevisionFile } from './revisions';
 import {
+  draftsOf,
   indexOfKey,
   inScope,
   modsOf,
   orderOf,
+  referenceOf,
+  repairsOf,
   rowOf,
   rowsOf,
-  selectionOf,
+  targetIndices,
   type Workspace,
 } from './rows';
 import { checkTranslation } from './analyzer';
+import { fixRecord } from './fixes';
 
 export interface ScanOptions {
   signal: AbortSignal;
@@ -85,6 +92,22 @@ export interface TranslateOptions {
   choice: EngineChoice;
   /** Что переводить: вся очередь, категория или мод. */
   scope: ModpackScope;
+  /**
+   * Строки меню без хэндла в файле меню мода (`MenuPlace.noHandle`) тоже; нет — в очереди их
+   * нет: с их переводом пак не виден в списке модов игры.
+   */
+  noHandle?: boolean;
+  /**
+   * «Перевести заново»: вместо очереди — черновики ИИ этих строк (`scope` не учитывается). Новый
+   * перевод заменяет черновик; не вышло — черновик остаётся.
+   */
+  redo?: ModpackRedo;
+  /**
+   * «Исправить с ИИ»: вместо очереди — строки с ошибкой «Проверки» и изменившимся оригиналом этой
+   * цели (`repairsOf`), с опорой на прежний перевод. Итог — черновики ИИ; не вышло — строка как
+   * была.
+   */
+  repair?: ModpackRedo;
   signal: AbortSignal;
   onJob: (job: ModpackJob) => void;
 }
@@ -160,15 +183,17 @@ export interface ModpackService {
   ): Promise<ModpackChangePage>;
   /**
    * Решение по сверке для строк по ключам или для всей выборки. Строки, к которым решение не
-   * относится, пропускаются. Во время скана — CONFLICT (`busy`); во время перевода можно: задача
-   * решения человека не перезаписывает.
+   * относится, пропускаются. Записи одного решения получают общую метку времени `batch`: по ней
+   * `unreview` (только с целью `{ batch }`) возвращает черновики, которые это решение оставило.
+   * Во время скана — CONFLICT (`busy`); во время перевода можно: задача решения человека не
+   * перезаписывает.
    */
   decide(
     gameId: GameId,
     id: string,
     decision: ModpackDecision,
     target: ModpackTarget,
-  ): Promise<{ changed: number; project: ModpackSummary }>;
+  ): Promise<{ changed: number; drafts: number; batch: number | null; project: ModpackSummary }>;
   /**
    * Собрать один пак перевода сборки (zip: пак и info.json) с проверкой. Можно во время
    * перевода (берётся то, что уже в журнале); во время скана или другой сборки — CONFLICT.
@@ -204,6 +229,13 @@ export interface ModpackService {
    * тем же модом. Во время скана или сборки — CONFLICT.
    */
   configure(gameId: GameId, id: string, settings: ModpackPackSettings): Promise<ModpackSummary>;
+  /**
+   * Просьбы к авторам модов: строки меню настроек без хэндла и исправленные файлы меню (по
+   * последнему скану). Скана нет или у игры такого меню нет — пусто.
+   */
+  menuRequests(gameId: GameId, id: string): Promise<MenuAuthorFile[]>;
+  /** Записать исправленный файл меню мода `owner`; просить не о чем — NOT_FOUND. */
+  saveMenuFile(gameId: GameId, id: string, owner: string, outputPath: string): Promise<void>;
   /** Пауза идущего перевода: новые пачки не уходят, начатые доходят до журнала. */
   pause(id: string): void;
   resume(id: string): void;
@@ -283,6 +315,15 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
   const busy = new Map<string, 'scan' | 'translate'>();
   const jobs = new Map<string, { job: ModpackJob; gate: PauseGate }>();
   const summary = (record: ModpackRecord) => summaryOf(record, jobs.get(record.id)?.job ?? null);
+  /**
+   * Метка времени записей решения — по тем же часам, что у журнала и задачи перевода (решение во
+   * время перевода главнее ответа движка): у каждого решения своя, даже в ту же миллисекунду.
+   */
+  let lastBatch = 0;
+  const nextBatch = (): number => {
+    lastBatch = Math.max(Date.now(), lastBatch + 1);
+    return lastBatch;
+  };
 
   /**
    * Скан и состояние строк последнего открытого проекта: файл скана — десятки мегабайт, а экран
@@ -345,6 +386,8 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
         order: orderOf(scan.units),
         analysis: analyze(scan.units, records, grammar, record.language, nativeIssues),
         check: (source, target) => checkTranslation(grammar, record.language, source, target),
+        fix: (input) => fixRecord(grammar, record.language, input),
+        facts: new WeakMap(),
       };
       base = { id: record.id, scan, workspace, revision: journal.revision };
       cached = base;
@@ -412,6 +455,17 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
     };
     await store.save(game.folder, updated);
     return updated;
+  }
+
+  /** Просьбы к авторам модов по последнему скану (`ModpackSource.menuRequests`). */
+  async function menuRequestsOf(gameId: GameId, id: string): Promise<MenuAuthorFile[]> {
+    const source = sourceOf(gameId);
+    if (source.menuRequests === undefined) return [];
+    const game = games.get(gameId);
+    const record = await store.get(game.folder, id);
+    const scan = await store.readScan(game.folder, record.id);
+    if (scan === null) return [];
+    return source.menuRequests({ data: scan.data, mods: scan.mods, language: record.language });
   }
 
   function sourceOf(gameId: GameId): GameModpackSource {
@@ -728,10 +782,32 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
     }
     const gameId = game.descriptor.id;
     const journal = store.journal(game.folder, record.id);
-    const { scan, records, analysis } = await workspaceOf(game, record);
-    const queue = queueOf(scan.units, analysis).filter((unit) =>
-      inScope(scan, unit, operation.scope),
-    );
+    const workspace = await workspaceOf(game, record);
+    const { scan, records, analysis } = workspace;
+    const redo = operation.redo;
+    const repair = operation.repair;
+    if (redo !== undefined && repair !== undefined) {
+      throw new AppError('VALIDATION', 'Redo and repair are exclusive', { reason: 'redo-repair' });
+    }
+    const queue =
+      repair !== undefined
+        ? repairsOf(workspace, repair)
+        : redo !== undefined
+          ? draftsOf(workspace, redo)
+          : queueOf(scan.units, analysis).filter(
+              (unit) =>
+                inScope(scan, unit, operation.scope) &&
+                (operation.noHandle === true || unit.menu?.noHandle !== true),
+            );
+    // Прежний перевод — опора для ИИ: у перевода мода, изменившейся строки и нашего перевода с
+    // ошибкой. И в обычной очереди: устаревший перевод мода и прежний перевод не пропадают.
+    // «Перевести заново» — без опоры: опора — сам черновик, модель вернула бы его же.
+    const references = new Map<string, { source: string; translation: string }>();
+    for (const unit of redo === undefined ? queue : []) {
+      const index = indexOfKey(workspace, unit.key);
+      const reference = index === undefined ? undefined : referenceOf(workspace, index);
+      if (reference !== undefined) references.set(unit.key, reference);
+    }
     if (queue.length === 0) {
       const project = summary(await refreshProgress(game, record, scan, false));
       return {
@@ -752,7 +828,21 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
     const official = (await options.dictionary.officialTexts(gameId, record.language)).map(
       ([text, translation]) => ({ text, translation, game: true }),
     );
-    const memory = [...memoryOf(scan.units, analysis, records), ...others, ...official];
+    const all: TranslationMemoryUnit[] = [
+      ...memoryOf(scan.units, analysis, records),
+      ...others,
+      ...official,
+    ];
+    // Заново — без прежних машинных переводов этих текстов, иначе память вернёт их же.
+    // Исправить — без любых прежних переводов этих текстов: они и есть то, что исправляем.
+    const again =
+      redo === undefined && repair === undefined ? null : new Set(queue.map((unit) => unit.text));
+    const memory =
+      again === null
+        ? all
+        : all.filter(
+            (unit) => !(again.has(unit.text) && (repair !== undefined || unit.machine === true)),
+          );
 
     const gate = createPauseGate();
     const started: ModpackJob = {
@@ -771,6 +861,9 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
       engine: engine.id,
       queue: queue.length,
       memory: memory.length,
+      redo: redo !== undefined,
+      repair: repair !== undefined,
+      references: references.size,
     });
     try {
       const result = await runModpackJob(
@@ -784,6 +877,18 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
           glossary,
           memory,
           journal,
+          keepOnFailure: redo !== undefined || repair !== undefined,
+          references,
+          // Исправление с ИИ — «Исправленные»; заново переведённое исправление — тоже.
+          repaired: new Set(
+            queue
+              .filter(
+                (unit) =>
+                  repair !== undefined ||
+                  (redo !== undefined && records.get(unit.key)?.r !== undefined),
+              )
+              .map((unit) => unit.key),
+          ),
         },
         {
           signal: operation.signal,
@@ -1054,6 +1159,19 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
         runTranslate(game, await store.get(game.folder, id), operation),
       );
     },
+    menuRequests: menuRequestsOf,
+    async saveMenuFile(gameId, id, owner, outputPath) {
+      if (!isAbsolute(outputPath)) throw new AppError('VALIDATION', 'Output path must be absolute');
+      const request = (await menuRequestsOf(gameId, id)).find(
+        (item) => item.owner.toLowerCase() === owner.toLowerCase(),
+      );
+      if (request === undefined) {
+        throw new AppError('NOT_FOUND', 'Nothing to add to the mod menu file', {
+          reason: 'no-menu-request',
+        });
+      }
+      await writeFileAtomic(outputPath, request.file);
+    },
     async mods(gameId, id) {
       sourceOf(gameId);
       const game = games.get(gameId);
@@ -1085,30 +1203,34 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
       if (busy.get(id) === 'scan') {
         throw new AppError('CONFLICT', 'Modpack is busy', { reason: 'busy', operation: 'scan' });
       }
+      // «Вернуть» снимает только то, что оставило одно решение: строку, которую человек
+      // оставил сам, обратно в черновики не переводим.
+      if ((decision === 'unreview') !== 'batch' in target) {
+        throw new AppError('VALIDATION', 'Unreview applies to a decision batch only', {
+          decision,
+        });
+      }
       const record = await store.get(game.folder, id);
       const workspace = await workspaceOf(game, record);
-      let indices: number[];
-      if ('keys' in target) {
-        workspace.indexByKey ??= new Map(
-          workspace.scan.units.map((unit, index) => [unit.key, index]),
-        );
-        const byKey = workspace.indexByKey;
-        indices = target.keys
-          .map((key) => byKey.get(key))
-          .filter((index): index is number => index !== undefined);
-      } else {
-        indices = selectionOf(workspace, target);
-      }
       const records = decisionRecords(
         workspace,
         decision,
-        indices,
+        targetIndices(workspace, target),
         game.translation?.grammar ?? null,
       );
-      if (records.length > 0) await store.journal(game.folder, id).append(records);
-      log.info(`${gameId}: modpack decision`, { id, decision, strings: records.length });
+      let batch: number | null = null;
+      if (records.length > 0) {
+        batch = nextBatch();
+        const ts = batch;
+        await store.journal(game.folder, id).append(records.map((item) => ({ ...item, ts })));
+      }
+      const drafts =
+        decision === 'fix'
+          ? records.filter((item) => item.o === 'ai' && item.e === MODPACK_FIX_ENGINE).length
+          : 0;
+      log.info(`${gameId}: modpack decision`, { id, decision, strings: records.length, drafts });
       const updated = await refreshProgress(game, record, workspace.scan, false);
-      return { changed: records.length, project: summary(updated) };
+      return { changed: records.length, drafts, batch, project: summary(updated) };
     },
     async edit(gameId, id, key, text) {
       sourceOf(gameId);

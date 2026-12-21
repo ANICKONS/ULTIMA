@@ -472,19 +472,46 @@ function trimEdgeBreaks(source: string, translation: string): string {
   return text === translation ? text : text.trim();
 }
 
+/** Вид единицы разметки: пара по имени тега, тег без пары по имени, перенос. */
+const unitKind = (unit: Unit): string =>
+  unit.kind === 'break' ? 'break' : `${unit.kind}:${tagName(unit.value)}`;
+
+/**
+ * Тег, сломанный выгрузкой XML: `lt;LSTag …>` или `&lt;LSTag …>` вместо `<LSTag …>`. В оригинале
+ * таких «lt;» нет — значит, это остаток экранирования, а не текст.
+ */
+function repairEntities(source: string, translation: string): string {
+  if (/lt;|gt;/.test(source)) return translation;
+  return translation
+    .replace(/&?lt;(?=\/?[A-Za-z][^<>]*>)/g, '<')
+    .replace(/(<\/?[A-Za-z][^<>]*?)&?gt;/g, '$1>');
+}
+
+/** Буквы — одна «буква»: «(Wyl -3)» и «(Уил -3)», «on Pass» и «в Успех» одного вида. */
+const skeleton = (text: string): string => text.replace(/\p{L}+/gu, 'a');
+/** Пометка игры: в тексте есть знаки, а не только слова и числа. */
+const MARKER = /[^\p{L}\p{N}\s]/u;
+
 export function transferTags(
   source: string,
-  translation: string,
+  input: string,
   previous: string | null,
 ): string | null {
+  const translation = repairEntities(source, input);
   const target = layout(source);
   const own = layout(trimEdgeBreaks(source, translation));
   const old = previous === null ? null : layout(previous);
   if (old !== null && words(old.plain) !== words(target.plain)) return null;
   if (!LETTER.test(target.plain) || words(own.plain) === '') return null;
   const targetUnits = unitsOf(target.marks);
+  // Разметки такого вида в оригинале нет вовсе (курсив, перенос посреди фразы) — переводчик
+  // добавил её сам: она убирается, слова перевода те же. Кроме LSTag: тег игры с подсказкой
+  // переводчик мог поставить нарочно — такой перевод не трогаем.
+  const kinds = new Set(targetUnits.map(unitKind));
   const match = matchUnits(
-    unitsOf(own.marks),
+    unitsOf(own.marks).filter(
+      (unit) => kinds.has(unitKind(unit)) || tagName(unit.value) === 'lstag',
+    ),
     targetUnits,
     old === null ? null : unitsOf(old.marks),
   );
@@ -512,9 +539,42 @@ export function transferTags(
       if (!anchors.has(mark.at)) anchors.set(mark.at, at + lead.length);
     });
   }
+  // Пометки игры от края до метки («[DC 7] », « ←← on Pass», « (Wyl -3)(Kar +1)», «Ⓓ »: знаки,
+  // а не только слова, и пробел у метки) стоят в переводе на том же краю того же вида: те же
+  // знаки и числа, слова переведены («(Уил -3)», «в Успех»). Метка встаёт там же, если такое
+  // место в переводе одно. Число или слово так не берутся: в «5 из 5» не понять, какое «5».
+  const byEdge = (at: number): number | undefined => {
+    const spots: number[] = [];
+    const head = target.plain.slice(0, at);
+    if (/\s$/.test(head) && MARKER.test(head)) {
+      const want = skeleton(head);
+      for (let p = 1; p < text.length; p += 1) {
+        if (/\s/.test(text[p - 1] ?? '') && !/\s/.test(text[p] ?? '')) {
+          if (skeleton(text.slice(0, p)) === want) spots.push(p);
+        }
+      }
+      if (spots.length === 1) return spots[0];
+    }
+    spots.length = 0;
+    const tail = target.plain.slice(at);
+    if (/^\s/.test(tail) && MARKER.test(tail)) {
+      const want = skeleton(tail);
+      for (let p = 1; p < text.length; p += 1) {
+        if (/\s/.test(text[p] ?? '') && !/\s/.test(text[p - 1] ?? '')) {
+          if (skeleton(text.slice(p)) === want) spots.push(p);
+        }
+      }
+      if (spots.length === 1) return spots[0];
+    }
+    return undefined;
+  };
   for (const unit of added) {
     const spots = unit.marks.map((mark) =>
-      mark.at === 0 ? 0 : mark.at === target.plain.length ? text.length : anchors.get(mark.at),
+      mark.at === 0
+        ? 0
+        : mark.at === target.plain.length
+          ? text.length
+          : (anchors.get(mark.at) ?? byEdge(mark.at)),
     );
     if (spots.every((spot) => spot !== undefined)) {
       unit.marks.forEach((mark, index) => placed.set(mark, spots[index] as number));
@@ -541,6 +601,11 @@ export function transferTags(
     from = at;
   }
   out += text.slice(from);
+  // Переводчик выделил звёздочками то, что в оригинале курсивом: «*Узнать…*» внутри нового
+  // курсива — звёздочки лишние. Одиночная звёздочка оригинала («[DC 10*]») — не выделение.
+  if (!/\*[^*]+\*/.test(target.plain)) {
+    out = out.replace(/<i>(\s*)\*([^*<>]+)\*(\s*)<\/i>/g, '<i>$1$2$3</i>');
+  }
   // Итог проверяется так же строго, как готовый перевод: та же разметка, без «починки».
   const masked = maskTags(source);
   const like = maskTagsLike(masked, out);

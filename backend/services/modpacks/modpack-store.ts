@@ -11,6 +11,7 @@ import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { GameIdSchema } from '@shared/games';
+import { MenuPlaceSchema } from '@shared/mod-menu';
 import {
   MODPACK_REVISIONS_KEPT,
   ModpackInstalledSchema,
@@ -73,6 +74,8 @@ const ModpackUnitSchema = z.strictObject({
     .strictObject({ text: z.string(), version: z.string(), mod: z.number().int() })
     .nullable(),
   official: z.string().nullable(),
+  /** Строка меню настроек мода; нет — текст мода (или скан старше мест в меню). */
+  menu: MenuPlaceSchema.optional(),
 });
 
 export const ScanFileSchema = z.strictObject({

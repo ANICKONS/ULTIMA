@@ -324,6 +324,9 @@ function ProjectCard(props: {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {coverage.native > 0 && <MetaChip>{t.modpacks.fromMods(coverage.native)}</MetaChip>}
+            {scan.mcm > 0 && (
+              <MetaChip title={t.modpacks.mcmHint}>{t.modpacks.mcm(scan.mcm)}</MetaChip>
+            )}
             {coverage.changed > 0 && (
               <MetaChip tone="warning" title={t.modpacks.changedHint}>
                 {t.modpacks.changed(coverage.changed)}

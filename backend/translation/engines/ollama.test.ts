@@ -130,6 +130,26 @@ describe('движок Ollama', () => {
     expect(messages[0]?.content).toContain('- Rage → ярость\n- Blinded → ослеплен');
   });
 
+  it('прежний перевод строки: Hy-MT — последней парой «Reference», instruct — в system', async () => {
+    const reference = { source: 'In Rage you hit hard.', target: 'В ярости вы бьёте сильно.' };
+    const hy = fakeClient(() => 'Перевод');
+    await createOllamaEngine({ client: hy, model: 'hy', prompt: 'hy-mt' }).translate({
+      ...request('x'),
+      items: [{ id: 'a', text: 'In <g1>Rage</g1> you hit harder.', reference }],
+    });
+    expect(String(hy.calls[0]?.request.prompt)).toContain(
+      'Reference the following translations:\nIn Rage you hit hard. translates to В ярости вы бьёте сильно.\nTranslate',
+    );
+    const chat = fakeClient(() => 'Перевод');
+    await createOllamaEngine({ client: chat, model: 'g', prompt: 'instruct' }).translate({
+      ...request('x'),
+      items: [{ id: 'a', text: 'In <g1>Rage</g1> you hit harder.', reference }],
+    });
+    const messages = chat.calls[0]?.request.messages as { content: string }[];
+    expect(messages[0]?.content).toContain('An earlier Russian translation of an earlier version');
+    expect(messages[0]?.content).toContain('- In Rage you hit hard. → В ярости вы бьёте сильно.');
+  });
+
   it('Hy-MT по абзацам: каждый абзац отдельно, переносы между ними как в исходнике', async () => {
     const client = fakeClient((call) =>
       String(call.request.prompt).includes('First <g1>part</g1>.')

@@ -23,6 +23,7 @@ import { createGameRegistry } from '../registry';
 import type { PipelineContext } from '../contract';
 import { createDivine } from './divine';
 import { parseLocaXml } from './loca-xml';
+import { mcmHandle } from './mcm';
 import { parseDependencies, parseMetaLsx } from './meta-lsx';
 import { bg3Pipeline } from './pipeline';
 
@@ -87,6 +88,9 @@ const operation = (): OperationOptions => ({
   onProgress: () => undefined,
 });
 
+/** Хэндл вида Larian без строки в локализации мода. */
+const NO_LOCA = 'h9f8e7d6c5b4a49382716a5b4c3d2e1f0g0aa';
+
 // Настоящий Divine: сборка с проверкой — секунды, под нагрузкой параллельных тестов дольше.
 describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, () => {
   const divine = createDivine(DIVINE_EXE ?? '');
@@ -104,17 +108,26 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
     progress: () => undefined,
   });
 
-  /** Пак мода. `files`: путь локализации → 'loca' (бинарный) или 'xml' (текстом как есть). */
+  /**
+   * Пак мода. `files`: путь локализации → 'loca' (бинарный) или 'xml' (текстом как есть);
+   * `extra` — другие файлы как есть (blueprint MCM).
+   */
   async function makeMod(
     name: string,
     uuid: string,
     files: Record<string, 'loca' | 'xml'>,
     rows: readonly [string, string][],
+    extra: Record<string, string> = {},
   ): Promise<string> {
     const root = await fresh(name);
     const src = join(root, 'src');
     await mkdir(join(src, 'Mods', name), { recursive: true });
     await writeFile(join(src, 'Mods', name, 'meta.lsx'), meta(name, uuid), 'utf8');
+    for (const [path, text] of Object.entries(extra)) {
+      const out = join(src, ...path.split('/'));
+      await mkdir(dirname(out), { recursive: true });
+      await writeFile(out, text, 'utf8');
+    }
     for (const [path, kind] of Object.entries(files)) {
       const out = join(src, ...path.split('/'));
       await mkdir(dirname(out), { recursive: true });
@@ -131,14 +144,22 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
     return pak;
   }
 
-  /** Файлы локализации и meta.lsx из zip перевода, как их прочитает игра. */
+  /** Приоритет пака из заголовка LSPK v18: подпись, версия, смещение списка (8), размер (4), флаги. */
+  const priorityOf = async (pak: string): Promise<number | null> => {
+    const header = await readFile(pak);
+    return header.readUInt32LE(4) === 18 ? header.readUInt8(21) : null;
+  };
+
+  /** Файлы локализации и meta.lsx из zip перевода, как их прочитает игра; приоритет пака. */
   async function readTranslation(zipPath: string) {
     const out = await fresh('read');
-    const pakEntry = (await listZip(zipPath)).find((entry) => entry.path.endsWith('.pak'));
-    expect(pakEntry).toBeDefined();
+    const paks = (await listZip(zipPath)).filter((entry) => entry.path.endsWith('.pak'));
+    // Всё — одним паком.
+    expect(paks).toHaveLength(1);
     await extractZip(zipPath, out);
-    const pak = join(out, pakEntry?.path ?? '');
+    const pak = join(out, paks[0]?.path ?? '');
     const listing = (await divine.list(pak)).map((entry) => entry.path);
+    const priority = await priorityOf(pak);
     const content = join(out, 'content');
     await divine.extract(pak, content);
     const text: Record<string, { uid: string; version: string; text: string }[]> = {};
@@ -156,9 +177,8 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
     const info = JSON.parse(await readFile(join(out, 'info.json'), 'utf8')) as {
       Mods: { UUID: string; Dependencies: { UUID: string }[] }[];
     };
-    return { listing, text, metaPath, metaXml, info };
+    return { listing, text, metaPath, metaXml, info, content, priority };
   }
-
   beforeAll(async () => {
     temp = await createTempDir('ultima-divine-');
   });
@@ -182,7 +202,7 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
       name: 'BetaMod',
       uuid: '22222222-2222-4222-8222-222222222222',
       files: { 'Mods/BetaMod/Localization/English/english.xml': 'xml' as const },
-      expected: ['Mods/BetaMod/Localization/Russian/english.xml'],
+      expected: ['Mods/BetaMod_RU/Localization/Russian/english.xml'],
     },
     {
       name: 'GammaMod',
@@ -193,9 +213,22 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
         'Mods/GammaMod/Localization/English/Extra.loca.xml': 'xml' as const,
       },
       expected: [
-        'Mods/GammaMod/Localization/Russian/Gamma.loca',
-        'Mods/GammaMod/Localization/Russian/Gamma.xml',
-        'Mods/GammaMod/Localization/Russian/Extra.loca.xml',
+        'Mods/GammaMod_RU/Localization/Russian/Gamma.loca',
+        'Mods/GammaMod_RU/Localization/Russian/Gamma.xml',
+        'Mods/GammaMod_RU/Localization/Russian/Extra.loca.xml',
+      ],
+    },
+    {
+      // Текст в папках двух модулей: к именам спереди папка модуля, иначе совпадут.
+      name: 'EpsilonMod',
+      uuid: 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1',
+      files: {
+        'Mods/EpsA/Localization/English/english.xml': 'xml' as const,
+        'Mods/EpsB/Localization/English/english.xml': 'xml' as const,
+      },
+      expected: [
+        'Mods/EpsilonMod_RU/Localization/Russian/EpsA_english.xml',
+        'Mods/EpsilonMod_RU/Localization/Russian/EpsB_english.xml',
       ],
     },
     {
@@ -212,7 +245,7 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
   ];
 
   for (const testCase of cases) {
-    it(`${testCase.name}: перевод зеркалит все файлы оригинала, текст и version на месте`, async () => {
+    it(`${testCase.name}: перевод каждого файла оригинала, текст и version на месте`, async () => {
       const rows: [string, string][] = [
         ['h1aaa', `${testCase.name} &lt;LSTag Tooltip="X"&gt;text&lt;/LSTag&gt;`],
         ['h2bbb', 'Untranslated line'],
@@ -255,6 +288,13 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
 
       const result = await readTranslation(outputPath);
       expect(Object.keys(result.text).sort()).toEqual([...testCase.expected].sort());
+      // Ни одного файла в папке чужого модуля: такой пак игра в списке модов не показывает.
+      expect(
+        result.listing.every(
+          (path) =>
+            path.startsWith(`Mods/${testCase.name}_RU/`) || path.startsWith('Localization/'),
+        ),
+      ).toBe(true);
       for (const path of testCase.expected) {
         expect(result.text[path]).toEqual([
           {
@@ -276,10 +316,205 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
         version64: '36028797018963970',
       });
       expect(result.metaPath).toBe(`Mods/${testCase.name}_RU/meta.lsx`);
-      expect(parseDependencies(result.metaXml)).toEqual([testCase.uuid]);
       expect(result.info.Mods[0]?.Dependencies[0]?.UUID).toBe(testCase.uuid);
+      expect(parseDependencies(result.metaXml)).toEqual([testCase.uuid]);
+      // Наибольший приоритет: файлы перевода перекрывают мод на тех же путях.
+      expect(result.priority).toBe(255);
     });
   }
+  it('меню модов MCM: строки blueprint, своя локализация и blueprint с хэндлами в паке', async () => {
+    const blueprint = {
+      SchemaVersion: 1,
+      Tabs: [
+        {
+          TabId: 'main',
+          TabName: 'Main',
+          Settings: [
+            // Хэндл есть в локализации мода — обычная строка.
+            { Id: 'on', Name: 'Enable', Type: 'checkbox', Handles: { NameHandle: 'h1aaa' } },
+            {
+              Id: 'mode',
+              Name: 'Mode',
+              Type: 'enum',
+              Default: 'Fast',
+              Options: { Choices: ['Fast', 'Slow'] },
+            },
+            // Хэндл есть, а строки нет.
+            { Id: 'tip', Name: 'Tip', Type: 'checkbox', Handles: { NameHandle: NO_LOCA } },
+            // Вместо хэндла — текст: он и ключ строки (MCM ищет строку по нему как есть).
+            {
+              Id: 'party',
+              Name: 'Party checks',
+              Type: 'checkbox',
+              Handles: { NameHandle: 'Party checks' },
+            },
+          ],
+        },
+      ],
+    };
+    const pak = await makeMod(
+      'MenuMod',
+      '77777777-7777-4777-8777-777777777777',
+      { 'Mods/MenuMod/Localization/English/MenuMod.loca': 'loca' },
+      [['h1aaa', 'Enable']],
+      {
+        'Mods/MenuMod/MCM_blueprint.json': JSON.stringify(blueprint, null, 2),
+        // Описание мода в meta.lsx: в blueprint своего нет — его показывает MCM.
+        'Mods/MenuMod/meta.lsx': meta('MenuMod', '77777777-7777-4777-8777-777777777777').replace(
+          '<attribute id="Description" type="LSString" value="" />',
+          '<attribute id="Description" type="LSString" value="Menu tweaks" />',
+        ),
+      },
+    );
+    const cacheDir = await fresh('cache');
+    const snapshot = await bg3Pipeline.ingest(pak, cacheDir, await context());
+    const handle = (place: string) => mcmHandle('MenuMod', place);
+    expect(snapshot.strings.map(({ key, text }) => ({ key, text }))).toEqual([
+      { key: 'h1aaa', text: 'Enable' },
+      { key: handle('mod.description'), text: 'Menu tweaks' },
+      { key: handle('tab:main.name'), text: 'Main' },
+      { key: handle('setting:mode.name'), text: 'Mode' },
+      { key: handle('setting:mode.choice:Fast'), text: 'Fast' },
+      { key: handle('setting:mode.choice:Slow'), text: 'Slow' },
+      { key: NO_LOCA, text: 'Tip' },
+      { key: 'Party checks', text: 'Party checks' },
+    ]);
+    // Строка локализации, которую показывает меню, — тоже строка меню; у всех — место в меню.
+    expect(snapshot.strings.map((item) => [item.menu?.item, item.menu?.field])).toEqual([
+      ['menumod/setting:on', 'name'],
+      ['menumod/mod', 'description'],
+      ['menumod/tab:main', 'name'],
+      ['menumod/setting:mode', 'name'],
+      ['menumod/setting:mode', 'choice'],
+      ['menumod/setting:mode', 'choice'],
+      ['menumod/setting:tip', 'name'],
+      ['menumod/setting:party', 'name'],
+    ]);
+    expect(bg3Pipeline.isCurrent?.(snapshot)).toBe(true);
+    // Снимок до меню модов и до мест в меню — мод читается заново.
+    for (const patch of [{ mcm: undefined }, { menuVersion: undefined }]) {
+      expect(
+        bg3Pipeline.isCurrent?.({ ...snapshot, data: { ...(snapshot.data as object), ...patch } }),
+      ).toBe(false);
+    }
+
+    const pack = async (translations: Record<string, string>) => {
+      const project: Project = {
+        schemaVersion: 4,
+        id: '0c1d2e3f-4a5b-4c6d-8e7f-001122334455',
+        gameId: 'bg3',
+        revision: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        source: { path: pak, format: 'pak', sha256: null, size: null, entry: null },
+        target: { language: 'ru' },
+        meta: bg3Pipeline.defaultMeta(snapshot, 'ru', '9b2f1c3e-5d4a-4e6b-8c7d-1e2f3a4b5c6d'),
+        translations,
+        rows: { bookmarked: [], hidden: [], technical: {}, machine: [] },
+        custom: [],
+        stats: { total: snapshot.strings.length, translated: 1 },
+      };
+      const outputPath = join(await fresh('out'), 'MenuMod_RU.zip');
+      const report = await bg3Pipeline.pack(
+        { project, snapshot, cacheDir, outputPath, mode: null },
+        await context(),
+      );
+      return { report, result: await readTranslation(outputPath) };
+    };
+
+    const { report, result } = await pack({
+      h1aaa: 'Включить',
+      [handle('tab:main.name')]: 'Основное',
+      [handle('setting:mode.choice:Fast')]: 'Быстро',
+      [NO_LOCA]: 'Совет',
+      [handle('mod.description')]: 'Настройки меню',
+      'Party checks': 'Проверка группы',
+    });
+    // Свой blueprint в паке: сборка скажет, что пак не виден в списке модов игры.
+    expect(report).toMatchObject({ files: 2, strings: 8, translated: 6, menuFile: true });
+    // Наибольший приоритет: иначе игра берёт blueprint мода, а не наш (у Fix Stragglers — 100).
+    expect(result.priority).toBe(255);
+    expect(result.text['Mods/MenuMod_RU/Localization/Russian/MenuMod.loca']).toEqual([
+      { uid: 'h1aaa', version: '2', text: 'Включить' },
+    ]);
+    expect(result.text['Localization/Russian/ULTIMA_MCM_MenuMod.loca']).toEqual([
+      { uid: handle('mod.description'), version: '1', text: 'Настройки меню' },
+      { uid: handle('tab:main.name'), version: '1', text: 'Основное' },
+      { uid: handle('setting:mode.choice:Fast'), version: '1', text: 'Быстро' },
+      { uid: NO_LOCA, version: '1', text: 'Совет' },
+      { uid: 'Party checks', version: '1', text: 'Проверка группы' },
+    ]);
+    // Всё одним паком: текст мода — в своей папке, blueprint меню — по пути мода (переведены
+    // строки без хэндла; в списке модов игры такой пак не виден — решение владельца).
+    expect([...result.listing].sort()).toEqual([
+      'Localization/Russian/ULTIMA_MCM_MenuMod.loca',
+      'Mods/MenuMod/MCM_blueprint.json',
+      'Mods/MenuMod_RU/Localization/Russian/MenuMod.loca',
+      'Mods/MenuMod_RU/meta.lsx',
+    ]);
+    const packed = JSON.parse(
+      await readFile(join(result.content, 'Mods', 'MenuMod', 'MCM_blueprint.json'), 'utf8'),
+    ) as typeof blueprint;
+    const settings = packed.Tabs[0]?.Settings ?? [];
+    expect(packed.Tabs[0]).toMatchObject({ Handles: { NameHandle: handle('tab:main.name') } });
+    // Описание — хэндлом, текст MCM берёт из meta.lsx; «хэндл»-текст остаётся как есть.
+    expect(packed).toMatchObject({ Handles: { DescriptionHandle: handle('mod.description') } });
+    expect(packed).not.toHaveProperty('ModDescription');
+    expect(settings[3]).toEqual(blueprint.Tabs[0]?.Settings[3]);
+    expect(settings[0]).toEqual(blueprint.Tabs[0]?.Settings[0]);
+    expect(settings[1]).toMatchObject({
+      Default: 'Fast',
+      Options: { Choices: ['Fast', 'Slow'] },
+      Handles: {
+        NameHandle: handle('setting:mode.name'),
+        ChoicesHandles: [handle('setting:mode.choice:Fast'), handle('setting:mode.choice:Slow')],
+      },
+    });
+
+    // Переведены только строки с хэндлами (и «хэндлом»-текстом) — blueprint мода не
+    // перекрывается: пак виден в списке модов игры.
+    const own = await pack({ [NO_LOCA]: 'Совет', 'Party checks': 'Проверка группы' });
+    expect(own.result.text['Localization/Russian/ULTIMA_MCM_MenuMod.loca']).toEqual([
+      { uid: NO_LOCA, version: '1', text: 'Совет' },
+      { uid: 'Party checks', version: '1', text: 'Проверка группы' },
+    ]);
+    expect(own.result.listing.some((path) => path.endsWith('MCM_blueprint.json'))).toBe(false);
+    expect(own.report.menuFile).toBeUndefined();
+
+    // Строки без хэндла помечены; просьба к автору — с теми же хэндлами, что в паке.
+    const noHandle = [
+      handle('mod.description'),
+      handle('tab:main.name'),
+      handle('setting:mode.name'),
+      handle('setting:mode.choice:Fast'),
+      handle('setting:mode.choice:Slow'),
+    ];
+    expect(
+      snapshot.strings.filter((item) => item.menu?.noHandle === true).map((item) => item.key),
+    ).toEqual(noHandle);
+    const requests =
+      (await bg3Pipeline.menuRequests?.({ snapshot, cacheDir, language: 'ru' })) ?? [];
+    expect(
+      requests.map(({ owner, mod, strings, fileName }) => ({ owner, mod, strings, fileName })),
+    ).toEqual([{ owner: 'MenuMod', mod: 'MenuMod', strings: 5, fileName: 'MCM_blueprint.json' }]);
+    expect(JSON.parse(requests[0]?.file ?? '')).toEqual(packed);
+    expect(requests[0]?.letter).toContain(`"DescriptionHandle": "${handle('mod.description')}"`);
+  });
+
+  it('мод без локализации, но с меню модов, открывается; без обоих — NO_STRINGS', async () => {
+    const blueprint = { Settings: [{ Id: 'on', Name: 'Enable', Type: 'checkbox' }] };
+    const pak = await makeMod('OnlyMenu', '88888888-8888-4888-8888-888888888888', {}, [], {
+      'Mods/OnlyMenu/MCM_blueprint.json': JSON.stringify(blueprint),
+    });
+    const snapshot = await bg3Pipeline.ingest(pak, await fresh('cache'), await context());
+    expect(snapshot.strings.map(({ key, text }) => ({ key, text }))).toEqual([
+      { key: mcmHandle('OnlyMenu', 'setting:on.name'), text: 'Enable' },
+    ]);
+    const bare = await makeMod('Bare', '99999999-9999-4999-8999-999999999999', {}, []);
+    await expect(
+      bg3Pipeline.ingest(bare, await fresh('cache'), await context()),
+    ).rejects.toMatchObject({ code: 'NO_STRINGS', details: { reason: 'no-localization' } });
+  });
 
   describe('через сервис проектов', () => {
     const status: IntegrationStatus = {
@@ -365,7 +600,7 @@ describe.skipIf(DIVINE_EXE === undefined)('BG3 с Divine', { timeout: 60_000 }, 
       const b = await readTranslation(join(out, 'second.zip'));
       expect(b.metaXml).toBe(a.metaXml);
       expect(parseDependencies(b.metaXml)).toEqual([uuid]);
-      expect(b.text['Mods/DeltaMod/Localization/Russian/Delta.loca']?.[0]?.text).toBe('Привет');
+      expect(b.text['Mods/DeltaMod_RU/Localization/Russian/Delta.loca']?.[0]?.text).toBe('Привет');
     });
 
     it('проект 1.x: бэкап при первом сохранении, прогресс — только по строкам мода', async () => {

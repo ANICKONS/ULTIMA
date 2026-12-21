@@ -28,6 +28,7 @@ import {
   SourceStringSchema,
 } from '../projects';
 import { findLanguage } from '../languages';
+import { MenuAuthorRequestSchema } from '../mod-menu';
 import {
   ModpackChangeKindSchema,
   ModpackDecisionSchema,
@@ -38,6 +39,7 @@ import {
   ModpackModSchema,
   ModpackPackReportSchema,
   ModpackPackSettingsSchema,
+  ModpackRedoSchema,
   ModpackRevisionSchema,
   ModpackRowSchema,
   ModpackRowsSchema,
@@ -267,8 +269,9 @@ export const commands = {
     output: ModpackChangePageSchema,
   },
   /**
-   * Решение по сверке: оставить перевод мода, вернуть в очередь, отметить машинный перевод
-   * проверенным — для строк по ключам или всей выборки. Во время скана — CONFLICT (`busy`).
+   * Решение по сверке: оставить перевод мода, вернуть в очередь, оставить черновик ИИ — для
+   * строк по ключам или всей выборки; `unreview` (только с `batch`) — вернуть черновики, которые
+   * оставило решение с этим `batch`. Во время скана — CONFLICT (`busy`).
    */
   'modpacks:decide': {
     input: z.strictObject({
@@ -279,6 +282,10 @@ export const commands = {
     }),
     output: z.strictObject({
       changed: z.number().int().nonnegative(),
+      /** Из них у `fix` — черновики на проверку (перевод мода, который, похоже, ещё верен). */
+      drafts: z.number().int().nonnegative(),
+      /** Метка записей этого решения (для `unreview`); `null` — ничего не изменилось. */
+      batch: z.number().int().nonnegative().nullable(),
       project: ModpackSummarySchema,
     }),
   },
@@ -324,6 +331,23 @@ export const commands = {
       project: ModpackSummarySchema,
     }),
   },
+  /**
+   * Просьбы к авторам модов сборки: у строк меню настроек нет хэндла в файле меню мода (BG3:
+   * MCM). Письмо и число строк; сам файл — `modpacks:saveMenuFile`.
+   */
+  'modpacks:menuRequests': {
+    input: z.strictObject({ gameId: GameIdSchema, modpackId: z.uuid() }),
+    output: z.strictObject({ requests: z.array(MenuAuthorRequestSchema) }),
+  },
+  /** Сохранить исправленный файл меню мода `owner`: диалог сохранения. */
+  'modpacks:saveMenuFile': {
+    input: z.strictObject({
+      gameId: GameIdSchema,
+      modpackId: z.uuid(),
+      owner: z.string().min(1).max(512),
+    }),
+    output: z.strictObject({ path: z.string() }),
+  },
   /** Показать собранный или установленный в этом сеансе пак перевода сборки в проводнике. */
   'modpacks:revealOutput': {
     input: z.strictObject({ path: z.string().min(1).max(4096) }),
@@ -339,6 +363,23 @@ export const commands = {
       provider: CloudProviderIdSchema.optional(),
       /** Что переводить: вся очередь, категория или мод. */
       scope: ModpackScopeSchema,
+      /**
+       * Строки меню без хэндла в файле меню мода (`MenuPlace.noHandle`) тоже. Нет — пропускаются:
+       * с их переводом пак не виден в списке модов игры (выбор в панели авто-перевода).
+       */
+      noHandle: z.boolean().optional(),
+      /**
+       * «Перевести заново»: вместо очереди — черновики ИИ и неудачи этих строк (`scope` не
+       * нужен). Новый перевод заменяет черновик, пока человек его не оставил и не поправил; не
+       * вышло — строка остаётся как была.
+       */
+      redo: ModpackRedoSchema.optional(),
+      /**
+       * «Исправить с ИИ»: вместо очереди — строки с ошибкой «Проверки» и изменившимся оригиналом;
+       * ИИ переводит их заново с опорой на прежний перевод. Итог — черновики на проверку; не
+       * вышло — строка остаётся как была. Вместе с `redo` — VALIDATION.
+       */
+      repair: ModpackRedoSchema.optional(),
     }),
     output: z.strictObject({ result: TranslationResultSchema, project: ModpackSummarySchema }),
   },
@@ -413,6 +454,24 @@ export const commands = {
       gameId: GameIdSchema,
       projectId: ProjectId,
       strings: z.array(SourceStringSchema).max(500_000),
+    }),
+    output: z.strictObject({ path: z.string() }),
+  },
+  /**
+   * Просьбы к автору мода: у строк меню настроек нет хэндла в файле меню мода (BG3: MCM),
+   * перевести их можно только заменой этого файла. Письмо и число строк по снимку проекта;
+   * сам исправленный файл — `projects:saveMenuFile`.
+   */
+  'projects:menuRequests': {
+    input: z.strictObject({ gameId: GameIdSchema, projectId: ProjectId }),
+    output: z.strictObject({ requests: z.array(MenuAuthorRequestSchema) }),
+  },
+  /** Сохранить исправленный файл меню мода `owner` (с хэндлами): диалог сохранения. */
+  'projects:saveMenuFile': {
+    input: z.strictObject({
+      gameId: GameIdSchema,
+      projectId: ProjectId,
+      owner: z.string().min(1).max(512),
     }),
     output: z.strictObject({ path: z.string() }),
   },

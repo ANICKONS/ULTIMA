@@ -10,6 +10,7 @@ import type {
   ModpackInstall,
   ModpackPackReport,
   ModpackPackSettings,
+  ModpackRedo,
   ModpackScope,
   ModpackStatus,
   ModpackSummary,
@@ -30,6 +31,16 @@ export interface PackProgress extends ScanProgress {
   kind: 'pack' | 'install';
 }
 
+/**
+ * Авто-перевод запущен из этого окна: с нажатия «Начать» до конца задачи. Пока main готовит
+ * задачу (словарь, память, загрузка модели) и прогресса ещё нет, кнопка уже показывает
+ * подготовку; `jobId` — чтобы её можно было остановить и в это время.
+ */
+export interface TranslateStart {
+  jobId: string;
+  mode: 'translate' | 'redo' | 'repair';
+}
+
 export interface ModpacksEntry {
   status: ModpackStatus | null;
   projects: readonly ModpackSummary[] | null;
@@ -40,6 +51,8 @@ export interface ModpacksEntry {
   scans: Readonly<Record<string, ScanProgress>>;
   /** Идущие сборки пака и установки в MO2 по проекту. */
   packs: Readonly<Record<string, PackProgress>>;
+  /** Запущенный отсюда авто-перевод по проекту (`TranslateStart`). */
+  starts: Readonly<Record<string, TranslateStart>>;
 }
 
 const EMPTY: ModpacksEntry = {
@@ -49,6 +62,7 @@ const EMPTY: ModpacksEntry = {
   busy: false,
   scans: {},
   packs: {},
+  starts: {},
 };
 const store = createStore<Partial<Record<GameId, ModpacksEntry>>>({});
 const sequence = new Map<GameId, number>();
@@ -198,42 +212,63 @@ export const modpacks = {
     storeProject(gameId, project);
     return modpacks.rescan(gameId, project);
   },
-  /** Авто-перевод сборки в main; итог — когда задача закончится (или её остановят). */
+  /**
+   * Авто-перевод сборки в main; итог — когда задача закончится (или её остановят). С `redo` —
+   * заново черновики ИИ этих строк вместо очереди.
+   */
   async translate(
     gameId: GameId,
     modpackId: string,
     choice: EngineChoice,
     scope: ModpackScope,
+    redo?: ModpackRedo,
+    repair?: ModpackRedo,
+    /** Строки меню без кода перевода тоже: без этого авто-перевод их пропускает. */
+    noHandle = false,
   ): Promise<TranslationResult> {
     ensureEvents();
     const jobId = crypto.randomUUID();
-    const { result, project } = await call('modpacks:translate', {
-      gameId,
-      modpackId,
-      jobId,
-      engine: choice.engine,
-      ...(choice.model === undefined ? {} : { model: choice.model }),
-      ...(choice.provider === undefined ? {} : { provider: choice.provider }),
-      scope,
-    });
-    storeProject(gameId, project);
-    return result;
+    // Кнопка — сразу в «подготовке»: прогресс придёт, когда main соберёт задачу.
+    const mode = repair !== undefined ? 'repair' : redo !== undefined ? 'redo' : 'translate';
+    patch(gameId, (entry) => ({ starts: { ...entry.starts, [modpackId]: { jobId, mode } } }));
+    try {
+      const { result, project } = await call('modpacks:translate', {
+        gameId,
+        modpackId,
+        jobId,
+        engine: choice.engine,
+        ...(choice.model === undefined ? {} : { model: choice.model }),
+        ...(choice.provider === undefined ? {} : { provider: choice.provider }),
+        scope,
+        ...(noHandle ? { noHandle } : {}),
+        ...(redo === undefined ? {} : { redo }),
+        ...(repair === undefined ? {} : { repair }),
+      });
+      storeProject(gameId, project);
+      return result;
+    } finally {
+      patch(gameId, (entry) => {
+        const starts = { ...entry.starts };
+        if (starts[modpackId]?.jobId === jobId) delete starts[modpackId];
+        return { starts };
+      });
+    }
   },
-  /** Решение по сверке; сводка проекта обновляется сразу. */
+  /** Решение по сверке; сводка проекта обновляется сразу. `batch` — для «Вернуть». */
   async decide(
     gameId: GameId,
     modpackId: string,
     decision: ModpackDecision,
     target: ModpackTarget,
-  ): Promise<number> {
-    const { changed, project } = await call('modpacks:decide', {
+  ): Promise<{ changed: number; drafts: number; batch: number | null }> {
+    const { changed, drafts, batch, project } = await call('modpacks:decide', {
       gameId,
       modpackId,
       decision,
       target,
     });
     storeProject(gameId, project);
-    return changed;
+    return { changed, drafts, batch };
   },
   /** Удалить проект сборки: из списка — сразу после ответа main. */
   async remove(gameId: GameId, modpackId: string): Promise<void> {
@@ -277,7 +312,11 @@ export const modpacks = {
   pause: (gameId: GameId, modpackId: string) => call('modpacks:pause', { gameId, modpackId }),
   resume: (gameId: GameId, modpackId: string) => call('modpacks:resume', { gameId, modpackId }),
   async stop(gameId: GameId, modpackId: string): Promise<void> {
-    const jobId = store.get()[gameId]?.projects?.find((item) => item.id === modpackId)?.job?.jobId;
+    const entry = store.get()[gameId];
+    // Пока задача готовится, прогресса нет — останавливается по номеру запуска.
+    const jobId =
+      entry?.projects?.find((item) => item.id === modpackId)?.job?.jobId ??
+      entry?.starts[modpackId]?.jobId;
     if (jobId !== undefined) await call('op:cancel', { opId: jobId });
   },
   async cancelScan(gameId: GameId, key: string): Promise<void> {

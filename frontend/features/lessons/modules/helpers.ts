@@ -2,6 +2,7 @@
 import type { GameDescriptor } from '@shared/games';
 import { navigationStore, type Route } from '../../../app/navigation';
 import { sessionStore } from '../../editor/editor-session';
+import { activeWorkspace } from '../../modpacks/workspace/workspace-store';
 
 export const always = (): boolean => true;
 
@@ -10,6 +11,9 @@ export const formatsOf = (descriptor: GameDescriptor): string =>
   descriptor.sourceExtensions.map((item) => item.slice(1)).join(', ');
 
 export const editorSummary = () => sessionStore.get()?.store?.getSummary() ?? null;
+
+/** Открытый экран сборки: выбранный фильтр, область и числа строк; не открыт — `null`. */
+export const modpackState = () => activeWorkspace.get()?.store.get() ?? null;
 
 export const routeIs = (name: Route['name']): boolean => navigationStore.get().route.name === name;
 

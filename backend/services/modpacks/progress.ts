@@ -7,6 +7,7 @@ import {
   checkNative,
   checkTranslation,
   emptyProgress,
+  isMarkupIssue,
   isQueued,
   isRequeued,
   unitState,
@@ -49,8 +50,9 @@ export function analyze(
 }
 
 /**
- * Перевод мода с замечанием только о разметке — с разметкой нынешнего английского, если её
- * можно перенести однозначно (`MarkupGrammar.transfer`); иначе `null`.
+ * Перевод мода с замечаниями только о разметке (теги игры или оформление) — с разметкой
+ * нынешнего английского, если её можно перенести однозначно (`MarkupGrammar.transfer`); иначе
+ * `null`.
  */
 export function nativeWithMarkup(
   grammar: MarkupGrammar | null,
@@ -58,7 +60,7 @@ export function nativeWithMarkup(
   issues: readonly TranslationIssue[],
 ): string | null {
   if (grammar === null || unit.native === null) return null;
-  if (issues.length !== 1 || issues[0] !== 'markup') return null;
+  if (issues.length === 0 || !issues.every(isMarkupIssue)) return null;
   return grammar.transfer(unit.text, unit.native.text, null);
 }
 
@@ -89,7 +91,7 @@ export function prefill(
     const base = { k: unit.key, h: unit.hash, s: unit.text };
     if (
       unit.official !== null &&
-      !checkTranslation(grammar, language, unit.text, unit.official).includes('markup')
+      !checkTranslation(grammar, language, unit.text, unit.official).some(isMarkupIssue)
     ) {
       out.push({ ...base, t: unit.official, o: 'official' });
       return;

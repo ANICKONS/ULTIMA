@@ -28,6 +28,8 @@ import { setActiveRow } from './active-row';
 import { requestRedo } from './auto-translate';
 import { replaceFieldText } from './field-text';
 import type { EditorStore } from './editor-store';
+import { menuRole } from './menu-place';
+import { MenuRoleLabel } from './MenuRoleLabel';
 import { splitSearch, tokenize } from './markup';
 
 /** Текст с подсветкой разметки и совпадений поиска. Меняет только цвет и фон глифов. */
@@ -79,6 +81,8 @@ export const StringRow = memo(function StringRow(props: {
   );
   const read = useCallback(() => store.getRow(rowKey), [store, rowKey]);
   const row = useSyncExternalStore(subscribe, read);
+  // Имя настройки в подписи строки меню — в переводе, если его уже перевели.
+  const menuNames = useSyncExternalStore(store.subscribe, store.getMenuNames);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   if (row === undefined) return null;
 
@@ -129,6 +133,15 @@ export const StringRow = memo(function StringRow(props: {
         <span className="row-dot" aria-hidden />
       </div>
       <div className="row-original">
+        {/* Строка меню настроек: что это за поле — название настройки, подсказка, вариант. */}
+        {row.menu !== null && (
+          <MenuRoleLabel
+            place={row.menu}
+            label={menuRole(t.menu, row.menu, menuNames.name(row.menu) ?? row.menu.name)}
+            title={menuRole(t.menu, row.menu)}
+            translated={row.translated}
+          />
+        )}
         <Highlighted text={row.original} query={props.query} />
         {/* Оценка классификатора (MSC): техническая строка видна только в «Скрытых». */}
         {row.technical && (

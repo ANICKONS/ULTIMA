@@ -1,6 +1,9 @@
 // Центр рабочей области экрана сборки — как в редакторе: линии по бокам и кнопка
 // «Авто-перевод» (раскрывает панель движков) или пилюля идущего перевода с паузой и остановкой.
-// Перевод сборок — пока только разработчику: у остальных остаются линии.
+// Пилюля — сразу после «Начать» / «Исправить»: пока main готовит задачу (словарь, память) и
+// модель не перевела ни строки, в ней «Подготовка…» с бегущей полоской и «Остановить». У
+// исправления — «Исправление N %». Перевод сборок — пока только разработчику: у остальных
+// остаются линии.
 import { Pause, Play, Sparkles, Square } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { GameId } from '@shared/games';
@@ -9,9 +12,11 @@ import { toast } from '../../../app/toasts';
 import { cx, ICON_SM } from '../../../design/cx';
 import { Button } from '../../../design/primitives/Button';
 import { IconButton } from '../../../design/primitives/IconButton';
+import { Spinner } from '../../../design/primitives/Spinner';
 import { useLocale } from '../../../locales/i18n';
 import { formatDuration } from '../../../shared/format';
 import { useModpackActions } from '../actions';
+import { useModpacks } from '../modpacks-store';
 import { lessonAnchor } from '../../lessons/anchors';
 
 export function ModpackTranslateSlot(props: {
@@ -29,16 +34,23 @@ export function ModpackTranslateSlot(props: {
   const actions = useModpackActions(props.gameId);
   const { triggerRef, open, onOpen } = props;
   const job = props.project.job;
+  const ws = t.modpacks.ws;
+  // Запущен отсюда: пилюля — сразу, ещё до первого прогресса из main.
+  const start = useModpacks(props.gameId).starts[props.project.id];
+  const active = job !== null || start !== undefined;
+  // Подготовка: задачи ещё нет или модель не перевела ни строки (загружается).
+  const preparing = job === null ? start !== undefined : job.done === 0 && !job.paused;
   // «Вырастание» — только при смене кнопка ↔ пилюля, не при открытии экрана.
   const [morphed, setMorphed] = useState(false);
-  const wasRunning = useRef(job !== null);
+  const wasRunning = useRef(active);
   useEffect(() => {
-    if (wasRunning.current !== (job !== null)) setMorphed(true);
-    wasRunning.current = job !== null;
-  }, [job]);
+    if (wasRunning.current !== active) setMorphed(true);
+    wasRunning.current = active;
+  }, [active]);
 
-  const state = job !== null ? 'running' : open ? 'open' : 'idle';
+  const state = active ? 'running' : open ? 'open' : 'idle';
   const percent = job !== null && job.total > 0 ? Math.floor((job.done / job.total) * 100) : 0;
+  const running = start?.mode === 'repair' ? ws.repair.running : auto.running;
   return (
     <div
       className="atp-slot"
@@ -47,40 +59,52 @@ export function ModpackTranslateSlot(props: {
       {...lessonAnchor('modpack.auto')}
     >
       <span className="ai-line" aria-hidden />
-      {job !== null ? (
+      {active ? (
         <div
           key="pill"
           className={cx('ai-run', morphed && 'atp-grow')}
-          data-paused={job.paused || undefined}
+          data-paused={job?.paused === true || undefined}
+          data-preparing={preparing || undefined}
           role="status"
           aria-live="polite"
           title={
-            job.etaSec === null
-              ? auto.progressTitle(job.done, job.total)
-              : `${auto.progressTitle(job.done, job.total)} · ${t.modpacks.eta(formatDuration(job.etaSec, language))}`
+            preparing || job === null
+              ? ws.preparing.hint
+              : job.etaSec === null
+                ? auto.progressTitle(job.done, job.total)
+                : `${auto.progressTitle(job.done, job.total)} · ${t.modpacks.eta(formatDuration(job.etaSec, language))}`
           }
         >
-          <Sparkles {...ICON_SM} className="flex-none" />
+          {preparing ? (
+            <Spinner size={14} className="flex-none" />
+          ) : (
+            <Sparkles {...ICON_SM} className="flex-none" />
+          )}
           <span className="min-w-0 flex-1 truncate pl-1.5 text-label font-semibold tabular-nums">
             {/* Пилюля узкая: с оценкой времени — только процент и сколько осталось. */}
-            {job.paused
-              ? auto.paused(percent)
-              : job.etaSec === null
-                ? auto.running(percent)
-                : `${percent} % · ${formatDuration(job.etaSec, language)}`}
+            {preparing || job === null
+              ? ws.preparing.label
+              : job.paused
+                ? auto.paused(percent)
+                : job.etaSec === null
+                  ? running(percent)
+                  : `${percent} % · ${formatDuration(job.etaSec, language)}`}
           </span>
           {props.enabled && (
             <>
-              <IconButton
-                size="sm"
-                label={job.paused ? auto.resume : auto.pause}
-                icon={job.paused ? <Play {...ICON_SM} /> : <Pause {...ICON_SM} />}
-                onClick={() =>
-                  void (job.paused
-                    ? actions.resume(props.project.id)
-                    : actions.pause(props.project.id))
-                }
-              />
+              {/* Пауза — когда задача уже есть; остановить можно и во время подготовки. */}
+              {job !== null && (
+                <IconButton
+                  size="sm"
+                  label={job.paused ? auto.resume : auto.pause}
+                  icon={job.paused ? <Play {...ICON_SM} /> : <Pause {...ICON_SM} />}
+                  onClick={() =>
+                    void (job.paused
+                      ? actions.resume(props.project.id)
+                      : actions.pause(props.project.id))
+                  }
+                />
+              )}
               <IconButton
                 size="sm"
                 label={auto.stop}
@@ -89,7 +113,11 @@ export function ModpackTranslateSlot(props: {
               />
             </>
           )}
-          <span className="ai-run-bar" style={{ width: `${percent}%` }} aria-hidden />
+          <span
+            className="ai-run-bar"
+            style={preparing ? undefined : { width: `${percent}%` }}
+            aria-hidden
+          />
         </div>
       ) : props.enabled ? (
         <Button

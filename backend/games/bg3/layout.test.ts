@@ -5,7 +5,9 @@ import {
   isLocalizationFile,
   languageOf,
   locaBaseName,
+  localizationModule,
   mirrorLocalizationPath,
+  translationPlacer,
 } from './layout';
 
 describe('раскладка локализации BG3', () => {
@@ -23,6 +25,36 @@ describe('раскладка локализации BG3', () => {
       mirrorLocalizationPath('Mods\\X\\localization\\english\\Sub\\a.loca.xml', 'Russian'),
     ).toBe('Mods/X/Localization/Russian/Sub/a.loca.xml');
     expect(() => mirrorLocalizationPath('Mods/X/meta.lsx', 'Russian')).toThrow();
+  });
+
+  it('файл перевода: корневой — зеркало, из папки модуля — в своей папке под тем же именем', () => {
+    const place = translationPlacer({ languageFolder: 'Russian', folder: 'Mod_RU', prefix: false });
+    expect(place('Localization/English/KvCampEvents.loca')).toBe(
+      'Localization/Russian/KvCampEvents.loca',
+    );
+    // В папке чужого модуля файлов нет: такой пак игра в списке модов не показывает.
+    expect(place('Mods/Homebrew/Localization/English/Homebrew.loca')).toBe(
+      'Mods/Mod_RU/Localization/Russian/Homebrew.loca',
+    );
+    expect(place('Mods\\Homebrew\\localization\\english\\Sub\\a.loca.xml')).toBe(
+      'Mods/Mod_RU/Localization/Russian/Sub_a.loca.xml',
+    );
+    // Имя уже выдано (без учёта регистра) — номер перед расширением.
+    expect(place('Mods/Homebrew/Localization/English/sub/A.loca.xml')).toBe(
+      'Mods/Mod_RU/Localization/Russian/sub_A_2.loca.xml',
+    );
+    expect(() => place('Mods/X/meta.lsx')).toThrow();
+
+    const prefixed = translationPlacer({ languageFolder: 'German', folder: 'Pack', prefix: true });
+    expect(prefixed('Mods/A/Localization/English/english.xml')).toBe(
+      'Mods/Pack/Localization/German/A_english.xml',
+    );
+    expect(prefixed('Mods/B/Localization/English/english.xml')).toBe(
+      'Mods/Pack/Localization/German/B_english.xml',
+    );
+    expect(prefixed('Localization/English/x.loca')).toBe('Localization/German/x.loca');
+    expect(localizationModule('mods/A/Localization/English/a.xml')).toBe('A');
+    expect(localizationModule('Localization/English/a.xml')).toBeNull();
   });
 
   it('язык и файлы локализации определяются без учёта регистра', () => {

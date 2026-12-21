@@ -46,6 +46,19 @@ export interface ModpackJobInput {
   glossary: Glossary | null;
   memory: readonly TranslationMemoryUnit[];
   journal: Journal;
+  /**
+   * «Перевести заново»: строка, которую перевести не удалось, остаётся с прежним черновиком —
+   * неудача в журнал не пишется.
+   */
+  keepOnFailure?: boolean;
+  /**
+   * Прежний перевод строки по ключу — опора для ИИ (перевод мода, прежний перевод изменившейся
+   * строки, наш перевод с ошибкой): модель сохраняет его формулировки и ставит разметку по
+   * оригиналу.
+   */
+  references?: ReadonlyMap<string, { source: string; translation: string }>;
+  /** Строки, перевод которых — исправление с ИИ (`r: 'ai'` в журнале, «Исправленные»). */
+  repaired?: ReadonlySet<string>;
 }
 
 export interface ModpackJobControl {
@@ -96,7 +109,14 @@ export async function runModpackJob(
         engine: input.engine,
         profile: input.profile,
         target: input.target,
-        units: input.queue.map((unit) => ({ key: unit.key, text: unit.text })),
+        units: input.queue.map((unit) => {
+          const reference = input.references?.get(unit.key);
+          return {
+            key: unit.key,
+            text: unit.text,
+            ...(reference === undefined ? {} : { reference }),
+          };
+        }),
         glossary: input.glossary,
         memory: input.memory,
       },
@@ -115,9 +135,10 @@ export async function runModpackJob(
               t: item.text,
               o: 'ai',
               e: input.engineLabel,
+              ...(input.repaired?.has(unit.key) === true ? { r: 'ai' as const } : {}),
             });
           }
-          for (const item of event.failed) {
+          for (const item of input.keepOnFailure === true ? [] : event.failed) {
             const unit = byKey.get(item.key);
             if (unit === undefined || decided(unit.key)) continue;
             records.push({

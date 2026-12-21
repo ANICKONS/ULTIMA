@@ -1,8 +1,17 @@
 // Таблица строк: виртуальный список (TanStack Virtual) с измерением высоты строк — поле
 // перевода растёт с текстом. Список строк фильтра берётся из стора и не меняется от ввода,
-// поэтому строка не уезжает из-под курсора; поиск фильтрует его здесь.
+// поэтому строка не уезжает из-под курсора; поиск фильтрует его здесь. В части «Меню
+// настроек» над первой строкой вкладки (раздела) — разделитель с её путём в меню.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { CheckCheck, EyeOff, Search, Sparkles, Star, Trash2 } from 'lucide-react';
+import {
+  CheckCheck,
+  EyeOff,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import {
   memo,
   useCallback,
@@ -17,7 +26,9 @@ import { FloatingWindow } from '../../design/layers/FloatingWindow';
 import { Button } from '../../design/primitives/Button';
 import { EmptyState } from '../../design/primitives/Controls';
 import { useT } from '../../locales/i18n';
+import type { MenuPlace } from '@shared/mod-menu';
 import type { EditorFilter, EditorStore } from './editor-store';
+import { menuGroupKey, menuGroupLabel } from './menu-place';
 import { StringRow, type RowNavigation } from './StringRow';
 import { lessonAnchor } from '../lessons/anchors';
 
@@ -43,6 +54,17 @@ export const StringTable = memo(function StringTable(props: {
     store.subscribe,
     () => store.getSummary().filter,
   );
+  const part = useSyncExternalStore(store.subscribe, () => store.getSummary().part);
+  // Имена вкладок в разделителях — в переводе, если их уже перевели.
+  const menuNames = useSyncExternalStore(store.subscribe, store.getMenuNames);
+  /** Строка меню, первая под своими вкладками и разделами (над ней — разделитель); иначе `null`. */
+  const groupAt = (index: number): MenuPlace | null => {
+    if (part !== 'menu') return null;
+    const place = store.getRow(keys[index] ?? '')?.menu ?? null;
+    if (place === null) return null;
+    const before = index === 0 ? null : (store.getRow(keys[index - 1] ?? '')?.menu ?? null);
+    return before !== null && menuGroupKey(before) === menuGroupKey(place) ? null : place;
+  };
   const query = props.query.toLowerCase();
   const keys = useMemo(
     () =>
@@ -147,10 +169,10 @@ export const StringTable = memo(function StringTable(props: {
     }
   }, [focusRequest, keys, focusKey, onFocusMissing]);
 
-  // Другой фильтр или запрос — к началу списка. Скрытие строки список не прокручивает.
+  // Другой фильтр, часть или запрос — к началу списка. Скрытие строки список не прокручивает.
   useLayoutEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [filter, query]);
+  }, [filter, part, query]);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" {...lessonAnchor('editor.table')}>
@@ -181,6 +203,12 @@ export const StringTable = memo(function StringTable(props: {
             {virtualizer.getVirtualItems().map((item) => {
               const key = keys[item.index];
               if (key === undefined) return null;
+              const group = groupAt(item.index);
+              // «Вкладка «Общее» › Раздел «Main»»: имена — в переводе, где их перевели; в
+              // подсказке — как в оригинале.
+              const groupName =
+                group === null ? '' : menuGroupLabel(t.menu, group, menuNames.group(group));
+              const groupOriginal = group === null ? '' : menuGroupLabel(t.menu, group);
               return (
                 <div
                   key={item.key}
@@ -189,6 +217,12 @@ export const StringTable = memo(function StringTable(props: {
                   className="absolute top-0 left-0 w-full px-5 pb-2"
                   style={{ transform: `translateY(${item.start}px)` }}
                 >
+                  {group !== null && (
+                    <p className="menu-group" title={groupOriginal}>
+                      <SlidersHorizontal size={12} strokeWidth={2.2} aria-hidden />
+                      <span className="truncate">{groupName}</span>
+                    </p>
+                  )}
                   <StringRow store={store} rowKey={key} query={query} navigation={navigation} />
                 </div>
               );

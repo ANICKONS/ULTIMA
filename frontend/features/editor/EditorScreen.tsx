@@ -7,11 +7,14 @@ import {
   DoorOpen,
   FileDown,
   FileUp,
+  FileText,
   FolderOpen,
+  Link2Off,
   PackageCheck,
   RotateCcw,
   Save,
   Search,
+  SlidersHorizontal,
   Sparkles,
   TriangleAlert,
   X,
@@ -21,6 +24,7 @@ import {
   useDeferredValue,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -39,6 +43,7 @@ import { useModalOpen } from '../../design/layers/layers';
 import { Button } from '../../design/primitives/Button';
 import { Kbd, ProgressBar } from '../../design/primitives/Controls';
 import { IconButton } from '../../design/primitives/IconButton';
+import { Tooltip } from '../../design/primitives/Tooltip';
 import { Loader } from '../../design/primitives/Loader';
 import { useLocale, useT } from '../../locales/i18n';
 import { call, isErrorCode } from '../../platform/ipc';
@@ -46,7 +51,7 @@ import { requestIntegrationPanel } from '../integration/IntegrationButton';
 import { useIntegration } from '../integration/integration-store';
 import { LanguagePicker } from '../projects/LanguagePicker';
 import { useProjectActions } from '../projects/project-actions';
-import { cancelOp, usePacking } from '../projects/project-ops';
+import { cancelOp, revealOutput, usePacking } from '../projects/project-ops';
 import { setActiveRow } from './active-row';
 import { AutoTranslatePanel, AutoTranslateSlot } from './AutoTranslate';
 import { useAutoTranslateStart } from './use-auto-translate-start';
@@ -58,6 +63,7 @@ import {
 } from './auto-translate';
 import { EditorSide } from './EditorPanel';
 import { openPanelTab, usePanelTab } from './editor-panel';
+import { MenuAuthorWindow, type MenuAuthorSource } from './MenuAuthorWindow';
 import { PackMenu, type PackTarget } from './PackMenu';
 import {
   cancelSessionLoad,
@@ -232,10 +238,15 @@ function EditorView(props: {
   const focusRow = useCallback((key: string) => {
     setFocusRequest((previous) => ({ key, id: (previous?.id ?? 0) + 1 }));
   }, []);
-  const onFocusMissing = useCallback(() => {
-    setQuery('');
-    store.setFilter('all');
-  }, [store]);
+  // Строки нет в списке: сброс поиска и фильтра, а строка меню — в части «Меню настроек».
+  const onFocusMissing = useCallback(
+    (key: string) => {
+      setQuery('');
+      store.setPart(store.getRow(key)?.menu == null ? 'mod' : 'menu');
+      store.setFilter('all');
+    },
+    [store],
+  );
 
   return (
     <div className="editor-root relative flex h-full flex-col">
@@ -635,6 +646,21 @@ ull — обычный авто-перевод пустых строк.
     [],
   );
   const redoKeys = () => (redo === 'scope' ? store.getScope() : (redo ?? []));
+  /** Переводить и строки меню без кода перевода (по умолчанию — нет: пак остаётся виден). */
+  const [withNoHandle, setWithNoHandle] = useState(false);
+  const noHandleWaiting = summary.noHandle?.untranslated ?? 0;
+  /** «Попросить автора»: кнопка, из которой окно выросло; `false` — окно закрыто. */
+  const [authorFrom, setAuthorFrom] = useState<HTMLElement | false>(false);
+  const closeAuthor = useCallback(() => setAuthorFrom(false), []);
+  const authorSource = useMemo<MenuAuthorSource>(
+    () => ({
+      load: async () => (await call('projects:menuRequests', { gameId, projectId })).requests,
+      save: async (owner) =>
+        (await call('projects:saveMenuFile', { gameId, projectId, owner })).path,
+      reveal: (path) => void revealOutput(path).catch(() => undefined),
+    }),
+    [gameId, projectId],
+  );
   const trigger = useRef<HTMLButtonElement>(null);
   const startTranslation = useAutoTranslateStart({
     gameId,
@@ -646,8 +672,10 @@ ull — обычный авто-перевод пустых строк.
   });
   // Фильтр без строк не показывается, а опустевший (перевели, проверили, вернули последнюю
   // строку) сам уступает место «Всем».
-  const filters = FILTERS.filter((filter) => filter === 'all' || summary.counts[filter] > 0);
-  const emptied = summary.filter !== 'all' && summary.counts[summary.filter] === 0;
+  // Числа фильтров — в выбранной части: тексты мода или меню настроек.
+  const view = summary.view;
+  const filters = FILTERS.filter((filter) => filter === 'all' || view[filter] > 0);
+  const emptied = summary.filter !== 'all' && view[summary.filter] === 0;
   useEffect(() => {
     if (!emptied) return undefined;
     // Пока человек печатает в строке, список не меняется у него под курсором: «Все» — когда
@@ -673,17 +701,30 @@ ull — обычный авто-перевод пустых строк.
         open={panelOpen}
         {...(redo !== null
           ? {
-              count: redo === 'scope' ? summary.counts.machine : store.getMachineUnits(redo).length,
+              count: redo === 'scope' ? view.machine : store.getMachineUnits(redo).length,
               countLabel: t.editor.auto.redoLabel,
               caption: t.editor.auto.redoCaption,
               note: t.editor.auto.redoNote,
             }
-          : { count: summary.counts.untranslated })}
+          : {
+              count: summary.counts.untranslated - (withNoHandle ? 0 : noHandleWaiting),
+              ...(noHandleWaiting > 0
+                ? {
+                    noHandle: {
+                      count: noHandleWaiting,
+                      checked: withNoHandle,
+                      onChange: setWithNoHandle,
+                    },
+                  }
+                : {}),
+            })}
         onClose={(reason) => {
           setPanelOpen(false);
           if (reason === 'dismiss') trigger.current?.focus({ preventScroll: true });
         }}
-        onStart={(choice) => startTranslation(choice, redo === null ? undefined : redoKeys())}
+        onStart={(choice) =>
+          startTranslation(choice, redo === null ? undefined : redoKeys(), withNoHandle)
+        }
       />
       {/* Минимум у колонок: в узком окне с раскрытой панелью середине (авто-перевод) остаётся
           место под пилюлю, а не 0 px. */}
@@ -749,75 +790,145 @@ ull — обычный авто-перевод пустых строк.
           )}
         </label>
       </div>
-      <div className="filter-bar mt-3" {...lessonAnchor('editor.filters')}>
-        {filters.map((filter) => (
-          <button
-            key={filter}
-            type="button"
-            className="filter-chip"
-            aria-pressed={summary.filter === filter}
-            onClick={() => store.setFilter(filter)}
-            // Строки авто-перевода — в цвете кнопки «Авто-перевод».
-            data-tone={filter === 'machine' ? 'ai' : undefined}
-            {...(filter === 'machine' ? lessonAnchor('editor.machine') : {})}
+      {/* У мода с меню настроек (MCM) — две части списка: тексты мода и меню. Вкладки частей и
+          фильтры — одной пластиной (как панель вида на экране сборки): сверху части, под чертой —
+          фильтры выбранной части. Без меню — только фильтры. */}
+      <div className={summary.parts === null ? 'mt-3' : 'list-toolbar mt-3'}>
+        {summary.parts !== null && (
+          <div
+            className="list-parts"
+            role="tablist"
+            aria-label={t.menu.partsLabel}
+            {...lessonAnchor('editor.parts')}
           >
-            {t.editor.filters[filter]}
-            <span className="filter-chip-count">{summary.counts[filter]}</span>
-          </button>
-        ))}
-        <span className="flex-1" />
-        {/* Под «Черновиками ИИ» — перевести заново то, что не понравилось (другим движком или
+            <button
+              type="button"
+              role="tab"
+              className="list-part"
+              aria-selected={summary.part === 'mod'}
+              title={t.menu.modTextsHint}
+              onClick={() => store.setPart('mod')}
+            >
+              <FileText {...ICON_SM} />
+              {t.menu.modTexts}
+              <span className="list-part-count">{summary.parts.mod}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="list-part"
+              data-tone="menu"
+              aria-selected={summary.part === 'menu'}
+              title={t.menu.hint}
+              onClick={() => store.setPart('menu')}
+            >
+              <SlidersHorizontal {...ICON_SM} className="menu-icon" />
+              {t.menu.title}
+              <span className="list-part-count">{summary.parts.menu}</span>
+            </button>
+            {/* Строки меню без кода перевода в файле меню мода: одна тихая строка справа, только
+                в меню. Переведена хоть одна — янтарная: пак не будет виден в списке модов. */}
+            {summary.part === 'menu' && summary.noHandle !== null && (
+              <>
+                <span className="flex-1" />
+                <Tooltip label={t.menu.noHandle.hint}>
+                  <span
+                    className="list-note"
+                    data-tone={summary.noHandle.translated > 0 ? 'warning' : undefined}
+                  >
+                    <Link2Off size={13} strokeWidth={2.1} aria-hidden />
+                    <span className="truncate">
+                      {summary.noHandle.translated > 0
+                        ? t.menu.noHandle.hidden
+                        : t.menu.noHandle.count(summary.noHandle.total)}
+                    </span>
+                  </span>
+                </Tooltip>
+                <button
+                  type="button"
+                  className="list-note-action"
+                  title={t.menu.noHandle.askHint}
+                  onClick={(event) => setAuthorFrom(event.currentTarget)}
+                >
+                  {t.menu.noHandle.ask}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        <div className="filter-bar" {...lessonAnchor('editor.filters')}>
+          {' '}
+          {filters.map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              className="filter-chip"
+              aria-pressed={summary.filter === filter}
+              onClick={() => store.setFilter(filter)}
+              // Строки авто-перевода — в цвете кнопки «Авто-перевод».
+              data-tone={filter === 'machine' ? 'ai' : undefined}
+              {...(filter === 'machine' ? lessonAnchor('editor.machine') : {})}
+            >
+              {t.editor.filters[filter]}
+              <span className="filter-chip-count">{view[filter]}</span>
+            </button>
+          ))}
+          <span className="flex-1" />
+          {/* Под «Черновиками ИИ» — перевести заново то, что не понравилось (другим движком или
             моделью), и оставить весь список как есть. */}
-        {autoTranslate && summary.filter === 'machine' && summary.counts.machine > 0 && (
-          <button
-            type="button"
-            className="filter-chip filter-chip-ai"
-            {...lessonAnchor('editor.redo')}
-            onClick={() => {
-              setRedo('scope');
-              setPanelOpen(true);
-            }}
-          >
-            <RotateCcw size={13} />
-            {t.editor.redoMachine}
-          </button>
-        )}
-        {summary.filter === 'machine' && summary.counts.machine > 0 && (
-          <button
-            type="button"
-            className="filter-chip filter-chip-ai"
-            {...lessonAnchor('editor.acceptAll')}
-            onClick={() => {
-              // Оставили все по ошибке — «Вернуть» в тосте вернёт их в авто-перевод.
-              const drafts = store.getScope().filter((key) => store.getRow(key)?.machine === true);
-              const count = store.acceptMachine(drafts);
-              if (count > 0) {
-                toast({
-                  tone: 'success',
-                  title: t.editor.acceptedAll(count),
-                  action: { label: t.editor.undoAccept, run: () => store.restoreMachine(drafts) },
-                });
-              }
-            }}
-          >
-            <CheckCheck size={13} />
-            {t.editor.acceptAll}
-          </button>
-        )}
-        {summary.counts.issues + summary.counts.failed > 0 && (
-          <button
-            type="button"
-            className="filter-chip filter-chip-danger"
-            onClick={onIssues}
-            {...lessonAnchor('editor.issues')}
-          >
-            <TriangleAlert size={13} />
-            {t.editor.issues(summary.counts.issues + summary.counts.failed)}
-          </button>
-        )}
+          {autoTranslate && summary.filter === 'machine' && view.machine > 0 && (
+            <button
+              type="button"
+              className="filter-chip filter-chip-ai"
+              {...lessonAnchor('editor.redo')}
+              onClick={() => {
+                setRedo('scope');
+                setPanelOpen(true);
+              }}
+            >
+              <RotateCcw size={13} />
+              {t.editor.redoMachine}
+            </button>
+          )}
+          {summary.filter === 'machine' && view.machine > 0 && (
+            <button
+              type="button"
+              className="filter-chip filter-chip-ai"
+              {...lessonAnchor('editor.acceptAll')}
+              onClick={() => {
+                // Оставили все по ошибке — «Вернуть» в тосте вернёт их в авто-перевод.
+                const drafts = store
+                  .getScope()
+                  .filter((key) => store.getRow(key)?.machine === true);
+                const count = store.acceptMachine(drafts);
+                if (count > 0) {
+                  toast({
+                    tone: 'success',
+                    title: t.editor.acceptedAll(count),
+                    action: { label: t.editor.undoAccept, run: () => store.restoreMachine(drafts) },
+                  });
+                }
+              }}
+            >
+              <CheckCheck size={13} />
+              {t.editor.acceptAll}
+            </button>
+          )}
+          {summary.counts.issues + summary.counts.failed > 0 && (
+            <button
+              type="button"
+              className="filter-chip filter-chip-danger"
+              onClick={onIssues}
+              {...lessonAnchor('editor.issues')}
+            >
+              <TriangleAlert size={13} />
+              {t.editor.issues(summary.counts.issues + summary.counts.failed)}
+            </button>
+          )}
+        </div>
       </div>
       {/* Что такое черновики и что с ними делать — прямо над списком. */}
-      {summary.filter === 'machine' && summary.counts.machine > 0 && !draftsNoteHidden && (
+      {summary.filter === 'machine' && view.machine > 0 && !draftsNoteHidden && (
         <div className="drafts-note" {...lessonAnchor('editor.draftsNote')}>
           <Sparkles size={14} strokeWidth={1.9} className="flex-none" aria-hidden />
           <p className="min-w-0 flex-1">
@@ -838,6 +949,12 @@ ull — обычный авто-перевод пустых строк.
           </button>
         </div>
       )}
+      <MenuAuthorWindow
+        open={authorFrom !== false}
+        onClose={closeAuthor}
+        origin={authorFrom === false ? null : authorFrom}
+        source={authorSource}
+      />
     </div>
   );
 }

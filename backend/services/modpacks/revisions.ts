@@ -10,7 +10,7 @@ import type {
 } from '@shared/modpacks';
 import { ModpackChangeKindSchema } from '@shared/modpacks';
 import type { ScanFile } from './modpack-store';
-import { modOf, orderOf, type Workspace } from './rows';
+import { inScope, modOf, orderOf, type Workspace } from './rows';
 
 export const REVISION_FILE_VERSION = 1;
 
@@ -130,6 +130,12 @@ export function changesPage(
     const [kind, key, mod, category, before, after] = change;
     if (input.scope.kind === 'mod' && mod !== scopeMod) continue;
     if (input.scope.kind === 'category' && category !== input.scope.name) continue;
+    // Меню модов: строка меню в нынешнем скане (удалённой строки в нём нет).
+    if (input.scope.kind === 'menu') {
+      const at = indexByKey.get(key);
+      const unit = at === undefined ? undefined : scan.units[at];
+      if (unit === undefined || !inScope(scan, unit, input.scope)) continue;
+    }
     if (
       query !== '' &&
       key.toLowerCase() !== query &&

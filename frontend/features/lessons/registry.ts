@@ -8,7 +8,7 @@ import { ai, cloud, dictionary } from './modules/extras';
 import { game } from './modules/game';
 import { gamePath, integration } from './modules/integration';
 import { intro } from './modules/intro';
-import { modpack, modpacks } from './modules/modpacks';
+import { modpack, modpackChecks, modpacks } from './modules/modpacks';
 import { open } from './modules/open';
 import { pack } from './modules/pack';
 import { review } from './modules/review';
@@ -24,6 +24,7 @@ export const LESSONS: readonly LessonModule[] = [
   pack,
   modpacks,
   modpack,
+  modpackChecks,
   integration,
   gamePath,
   dictionary,

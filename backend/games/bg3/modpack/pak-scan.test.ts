@@ -59,12 +59,14 @@ describe('скан пака', () => {
       ]),
       'Localization/Russian/a.xml':
         '<contentList><content contentuid="h1" version="1">Привет &amp; всё</content></contentList>',
+      'Mods/ModA/MCM_blueprint.json': '{"Settings":[]}',
     });
     const first = await scanPakCached(divine, PAK, dirs);
     expect(first.cached).toBe(false);
     expect(first.scan).toMatchObject({
       meta: { uuid: 'aaaa0000-0000-0000-0000-000000000001', folder: 'ModA', author: 'Someone' },
       folders: ['ModA'],
+      blueprints: [{ path: 'Mods/ModA/MCM_blueprint.json', text: '{"Settings":[]}' }],
       errors: [],
       files: [
         {

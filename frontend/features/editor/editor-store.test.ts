@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { MenuPlace } from '@shared/mod-menu';
 import type { Project } from '@shared/projects';
 import { createEditorStore, FLASH_MS } from './editor-store';
 import { findIssues, issueDetails, splitSearch, tokenize } from './markup';
@@ -187,6 +188,153 @@ describe('editor store', () => {
     flush();
     expect(store.getMeta().name).toBe('Mod_RU');
     expect(store.getSummary().dirty).toBe(false);
+  });
+});
+
+describe('editor store: меню настроек мода (MCM)', () => {
+  const place = (item: string, field: MenuPlace['field'], order: number): MenuPlace => ({
+    kind: 'setting',
+    item: `mod/setting:${item}`,
+    name: item,
+    path: ['General'],
+    field,
+    order,
+  });
+  // Строка локализации, которую показывает меню, стоит в исходнике раньше строк blueprint.
+  const MENU_STRINGS = [
+    { key: 'm2', text: 'Turns it on', menu: place('on', 'tooltip', 1) },
+    { key: 't1', text: 'Fireball' },
+    { key: 'm1', text: 'Enable', menu: place('on', 'name', 0) },
+    { key: 't2', text: 'Ice' },
+  ];
+  const setupMenu = () => {
+    const queue: (() => void)[] = [];
+    const store = createEditorStore({
+      strings: MENU_STRINGS,
+      project: {
+        ...PROJECT,
+        translations: { m1: 'Включить' },
+        rows: { ...PROJECT.rows, bookmarked: ['t2'] },
+      },
+      schedule: (run) => queue.push(run),
+    });
+    const flush = () => {
+      while (queue.length > 0) queue.shift()?.();
+    };
+    return { store, flush };
+  };
+
+  it('две части: тексты мода по исходнику, меню — по порядку меню; числа фильтров — в части', () => {
+    const { store, flush } = setupMenu();
+    expect(store.getScope()).toEqual(['t1', 't2']);
+    expect(store.getSummary()).toMatchObject({
+      part: 'mod',
+      parts: { mod: 2, menu: 2 },
+      view: { all: 2, untranslated: 2, bookmarked: 1 },
+      // Прогресс и счёт для авто-перевода — по всему моду.
+      total: 4,
+      translated: 1,
+      counts: { all: 4, untranslated: 3 },
+    });
+    store.setPart('menu');
+    flush();
+    expect(store.getScope()).toEqual(['m1', 'm2']);
+    expect(store.getSummary().view).toMatchObject({ all: 2, untranslated: 1, bookmarked: 0 });
+    expect(store.getRow('m2')?.menu).toEqual(place('on', 'tooltip', 1));
+    expect(store.getRow('t1')?.menu).toBeNull();
+    // Перевод строки меню двигает числа меню, а не текстов мода.
+    store.setText('m2', 'Включает');
+    flush();
+    expect(store.getSummary().view.untranslated).toBe(0);
+    store.setPart('mod');
+    flush();
+    expect(store.getSummary().view.untranslated).toBe(2);
+  });
+
+  it('строки меню без кода перевода: сколько их и сколько переведено (из-за них пак не виден)', () => {
+    const { store: plain } = setupMenu();
+    expect(plain.getSummary().noHandle).toBeNull();
+    const queue: (() => void)[] = [];
+    const store = createEditorStore({
+      strings: [
+        ...MENU_STRINGS,
+        {
+          key: 'm3',
+          text: 'Mod description',
+          menu: { ...place('on', 'description', 2), noHandle: true },
+        },
+        { key: 'm4', text: 'Reset', menu: { ...place('reset', 'name', 3), noHandle: true } },
+      ],
+      project: { ...PROJECT, translations: {} },
+      schedule: (run) => queue.push(run),
+    });
+    const flush = () => {
+      while (queue.length > 0) queue.shift()?.();
+    };
+    expect(store.getSummary().noHandle).toEqual({ total: 2, translated: 0, untranslated: 2 });
+    store.setText('m3', 'Описание мода');
+    flush();
+    expect(store.getSummary().noHandle).toEqual({ total: 2, translated: 1, untranslated: 1 });
+    store.setText('m3', '');
+    flush();
+    expect(store.getSummary().noHandle).toEqual({ total: 2, translated: 0, untranslated: 2 });
+    // Скрытая строка авто-перевод не берёт — и в его счёт не входит.
+    store.toggleHidden('m4');
+    flush();
+    expect(store.getSummary().noHandle).toEqual({ total: 2, translated: 0, untranslated: 1 });
+  });
+
+  it('подписи меню: имя настройки и вкладки — в переводе, когда его перевели', () => {
+    const tab: MenuPlace = {
+      kind: 'tab',
+      item: 'mod/tab:general',
+      name: 'General',
+      path: [],
+      field: 'name',
+      order: 0,
+    };
+    const { store, flush } = (() => {
+      const queue: (() => void)[] = [];
+      const created = createEditorStore({
+        strings: [{ key: 'tab', text: 'General', menu: tab }, ...MENU_STRINGS],
+        project: { ...PROJECT, translations: {} },
+        schedule: (run) => queue.push(run),
+      });
+      return {
+        store: created,
+        flush: () => {
+          while (queue.length > 0) queue.shift()?.();
+        },
+      };
+    })();
+    const tooltip = place('on', 'tooltip', 1);
+    const before = store.getMenuNames();
+    expect(before.name(tooltip)).toBeNull();
+    expect(before.group(tooltip)).toEqual(['General']);
+    expect(before.group(tab)).toEqual(['General']);
+    store.setText('m1', 'Включить');
+    store.setText('tab', 'Общее');
+    flush();
+    const after = store.getMenuNames();
+    // Новый объект — подписи перерисуются.
+    expect(after).not.toBe(before);
+    expect(after.name(tooltip)).toBe('Включить');
+    expect(after.group(tooltip)).toEqual(['Общее']);
+    expect(after.group(tab)).toEqual(['Общее']);
+    // Тот же текст вкладки в меню другого мода — не её перевод.
+    expect(after.group({ ...tooltip, item: 'other/setting:on' })).toEqual(['General']);
+    // Правка не имени — подписи те же.
+    store.setText('t1', 'Огненный шар');
+    flush();
+    expect(store.getMenuNames()).toBe(after);
+  });
+
+  it('без меню — одна часть: переключиться некуда', () => {
+    const { store, flush } = setup();
+    store.setPart('menu');
+    flush();
+    expect(store.getSummary()).toMatchObject({ part: 'mod', parts: null });
+    expect(store.getScope()).toEqual(['h1', 'h2', 'h3']);
   });
 });
 

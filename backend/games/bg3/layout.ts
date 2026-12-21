@@ -1,18 +1,27 @@
-// Где файл перевода должен лежать внутри пака (перенесено из 1.x `localizationLayout.js`).
+// Где файл перевода лежит внутри пака перевода (основа — 1.x `localizationLayout.js`).
 //
-// Проверено в игре (Patch 8, русский клиент, сборка DIQ, декабрь 2026): BG3 берёт перевод,
-// только если он лежит по точному пути и с тем же именем, что и файл локализации мода,
-// а меняется лишь папка языка:
+// Проверено в игре (Patch 8, русский клиент, декабрь 2026; сторонние переводы и наши
+// тестовые паки):
+// - Пак, у которого есть хоть один файл в папке чужого модуля (`Mods/<папка мода>/…`), игра
+//   грузит, но в списке модов не показывает: Axi Dyes RU и Berry's Head RU (новый
+//   `russian.xml` в папке мода), сам MCM (файлы в `Mods/MainUI/`), наш пак с blueprint MCM.
+//   Видны паки с файлами только в своей папке `Mods/<папка перевода>/` и в корневой
+//   `Localization/<язык>/`: 5eSpells RU, Tav's Hairpack Russian, Mod Configuration Menu RU,
+//   наш пак без blueprint.
+// - Перевод действует и из своей папки, и под своим именем: 5eSpells RU держит текст в
+//   `Mods/5eSpells_RU/Localization/Russian/localization.xml` (у мода —
+//   `Mods/5eSpells/Localization/English/`), Tav's Hairpack Russian — в корневом
+//   `Localization/Russian/` под другим именем. Все проверенные переводы грузятся после мода;
+//   наш зависит от мода и ставится сразу после него (install.ts). 1.x по тесту на DIQ считал,
+//   что работает только путь мода со сменой папки языка; почему у него вышло так, неизвестно.
 //
-//   Mods/HomebrewSpells/Localization/English/HomebrewSpells.loca
-//   Mods/HomebrewSpells/Localization/Russian/HomebrewSpells.loca   ← работает
+// Раскладка:
 //
 //   Localization/English/KvCampEvents.loca
-//   Localization/Russian/KvCampEvents.loca                         ← работает
+//   Localization/Russian/KvCampEvents.loca                       ← зеркало: сменилась папка языка
 //
-// Любое другое имя или папка (своё имя файла, папка Mods/ самого перевода, корневой
-// Localization/ для мода, который держит текст в Mods/, большая `version`) загружается,
-// но проигрывает английской записи мода.
+//   Mods/HomebrewSpells/Localization/English/HomebrewSpells.loca
+//   Mods/<папка перевода>/Localization/Russian/HomebrewSpells.loca   ← в своей папке, то же имя
 
 const LANG_SEGMENT_RE = /(^|\/)Localization\/([^/]+)\//i;
 const LOCA_FILE_RE = /(^|\/)Localization\/[^/]+\/.+\.(loca|xml)$/i;
@@ -40,6 +49,50 @@ export function mirrorLocalizationPath(path: string, languageFolder: string): st
     LANG_SEGMENT_RE,
     (_match, lead: string) => `${lead}Localization/${languageFolder}/`,
   );
+}
+
+const MODULE_LOCA_RE = /^Mods\/([^/]+)\/Localization\/[^/]+\/(.+)$/i;
+
+/** Папка модуля файла локализации (`X` для `Mods/X/Localization/…`); корневой — `null`. */
+export function localizationModule(path: string): string | null {
+  return MODULE_LOCA_RE.exec(unify(path))?.[1] ?? null;
+}
+
+/** Имя с номером перед расширением: `a.loca.xml` → `a_2.loca.xml`. */
+function numbered(path: string, index: number): string {
+  const match = /^(.*?)((?:\.loca)?\.(?:loca|xml))$/i.exec(path);
+  return match === null ? `${path}_${index}` : `${match[1] ?? ''}_${index}${match[2] ?? ''}`;
+}
+
+/**
+ * Пути файлов перевода в паке перевода (раскладка в шапке): корневой файл — зеркало, файл из
+ * папки модуля — в `Mods/<folder>/Localization/<язык>/` под тем же именем (подпапки — через
+ * `_`). `prefix` — к имени спереди папка модуля (`<модуль>_<имя>`): у сборки и у пака с
+ * несколькими модулями имена иначе совпадут. Путь, который уже выдан (без учёта регистра),
+ * получает номер.
+ */
+export function translationPlacer(options: {
+  languageFolder: string;
+  folder: string;
+  prefix: boolean;
+}): (path: string) => string {
+  const used = new Set<string>();
+  return (path) => {
+    const unified = unify(path);
+    const module = MODULE_LOCA_RE.exec(unified);
+    let target = mirrorLocalizationPath(unified, options.languageFolder);
+    if (module !== null) {
+      const name = (module[2] ?? '').replace(/\//g, '_');
+      const file = options.prefix ? `${module[1] ?? ''}_${name}` : name;
+      target = `Mods/${options.folder}/Localization/${options.languageFolder}/${file}`;
+    }
+    let unique = target;
+    for (let index = 2; used.has(unique.toLowerCase()); index += 1) {
+      unique = numbered(target, index);
+    }
+    used.add(unique.toLowerCase());
+    return unique;
+  };
 }
 
 /** Базовое имя для пары близнецов `X.loca`, `X.xml` и `X.loca.xml`. */

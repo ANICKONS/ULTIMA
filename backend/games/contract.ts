@@ -15,9 +15,18 @@ import type {
 import type { ToolPackage } from '../services/tools/tool-manager';
 import type { Mo2Instance } from './shared/mo2';
 import type { OfficialDictionary } from '@shared/dictionary';
+import type { MenuAuthorRequest, MenuPlace } from '@shared/mod-menu';
 import type { ModpackScanSummary } from '@shared/modpacks';
 import type { TaggedSpan } from '../translation/glossary';
 import type { TranslationProfile } from '../translation/types';
+
+/** Просьба к автору мода и исправленный файл меню (`MCM_blueprint.json` у BG3). */
+export interface MenuAuthorFile extends MenuAuthorRequest {
+  /** Содержимое исправленного файла меню. */
+  file: string;
+  /** Имя файла для диалога сохранения. */
+  fileName: string;
+}
 
 /** Среда в системе (.NET): ставится в Windows, а не в папку приложения. */
 export interface RuntimeRequirement {
@@ -57,6 +66,8 @@ export interface SourceString {
   text: string;
   /** Оценка классификатора (MSC); нет — текст. */
   kind?: SourceStringKind;
+  /** Строка меню настроек мода (BG3: MCM) и где она в меню; нет — текст мода. */
+  menu?: MenuPlace;
 }
 
 /**
@@ -131,6 +142,21 @@ export interface ModPipeline {
   readonly installer?: ModInstaller;
   /** Расширения файла мода внутри архивов: `.pak` у BG3, `.dll` у MSC. */
   readonly modFileExtensions: readonly string[];
+  /**
+   * Снимок из кэша прочитан нынешней версией чтения; `false` — мод читается заново (новая
+   * версия знает больше строк). Нет — любой снимок годится.
+   */
+  isCurrent?(snapshot: SourceSnapshot): boolean;
+  /**
+   * Просьбы к автору мода: строки меню настроек без хэндла (BG3: MCM) и исправленный файл
+   * меню. Нет — у игры такого меню нет.
+   */
+  menuRequests?(input: {
+    snapshot: SourceSnapshot;
+    cacheDir: string;
+    /** Язык перевода (`ru`): для письма. */
+    language: string;
+  }): Promise<MenuAuthorFile[]>;
   /** Читает файл мода. Всё, что понадобится при сборке, кладёт в `cacheDir` (пустая папка). */
   ingest(modFile: string, cacheDir: string, context: PipelineContext): Promise<SourceSnapshot>;
   /** Данные нового перевода по умолчанию: имя с суффиксом языка, автор, описание. */
@@ -221,6 +247,8 @@ export interface ModpackUnit {
   native: { text: string; version: string; mod: number } | null;
   /** Перевод самой игры для того же английского текста (под другим contentuid). */
   official: string | null;
+  /** Строка меню настроек мода (BG3: MCM) и где она в меню; нет — текст мода. */
+  menu?: MenuPlace;
 }
 
 export interface ModpackScan {
@@ -292,6 +320,11 @@ export interface ModpackPackReport {
   /** Файлов перевода из модов, которые наш пак перекрывает (тот же путь). */
   overridden: number;
   sanitized: number;
+  /**
+   * Файлов меню модов (BG3: `MCM_blueprint.json`), которые пришлось положить в пак ради строк
+   * без хэндла: с ними игра пак в списке модов не показывает.
+   */
+  menuFiles: number;
 }
 
 /** Установка пака перевода сборки в экземпляр MO2. */
@@ -348,6 +381,16 @@ export interface ModpackSource {
   folderOf(name: string, uuid: string): string;
   /** Собрать один пак перевода сборки с проверкой; фазы `vanilla`, `write`, `pack`, `verify`, `save`. */
   pack(input: ModpackPackInput, context: PipelineContext): Promise<ModpackPackReport>;
+  /**
+   * Просьбы к авторам модов сборки: строки меню настроек без хэндла и исправленные файлы меню
+   * (по данным скана). Нет — у игры такого меню нет.
+   */
+  menuRequests?(input: {
+    data: unknown;
+    /** Моды скана: имя мода — по индексу. */
+    mods: readonly { name: string }[];
+    language: string;
+  }): MenuAuthorFile[];
   /** Запущен MO2 или игра — FILE_LOCKED (`mo2-running`, `game-running`): до сборки пака. */
   assertCanInstall(isRunning: (images: readonly string[]) => Promise<boolean>): Promise<void>;
   /** Поставить собранный пак модом в MO2: последним в списке профиля, с бэкапом. */

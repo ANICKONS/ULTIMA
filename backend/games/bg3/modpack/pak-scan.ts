@@ -1,5 +1,5 @@
-// Текст одного пака сборки: файлы локализации, meta.lsx и паспорт перевода сборки
-// (`shared/passport.ts`). Divine распаковывает только их во
+// Текст одного пака сборки: файлы локализации, meta.lsx, blueprint меню модов MCM и паспорт
+// перевода сборки (`shared/passport.ts`). Divine распаковывает только их во
 // временную папку, `.loca` читается без Divine (`loca-binary.ts`). Итог кэшируется по имени
 // файла, размеру и времени изменения, а не по пути: повторный скан после обновления сборки
 // трогает только изменившиеся паки, даже если новую ревизию положили в другую папку. Пак с
@@ -16,18 +16,20 @@ import type { Divine } from '../divine';
 import { isLocalizationFile, languageOf } from '../layout';
 import { parseLocaBinary } from '../loca-binary';
 import { parseLocaXml } from '../loca-xml';
+import { MCM_BLUEPRINT_RE } from '../mcm';
 import { parseMetaLsx } from '../meta-lsx';
 import { ModpackPassportSchema, parsePassport } from '../../shared/passport';
 
 /**
  * Новая версия — все паки перечитываются. Паспорт добавлен без новой версии: паков с ним до
- * этого не было, поэтому старый кэш верен.
+ * этого не было, поэтому старый кэш верен. Версия 2 — blueprint меню модов MCM: он есть у
+ * паков, прочитанных раньше.
  */
-export const PAK_SCAN_VERSION = 1;
+export const PAK_SCAN_VERSION = 2;
 
 /** Что распаковывать (регулярное выражение .NET по пути в паке). */
 const EXPRESSION =
-  '(?i)((^|/)Localization/[^/]+/.+\\.(loca|xml)$|^Mods/[^/]+/meta\\.lsx$|^Mods/[^/]+/ULTIMA/translation\\.json$)';
+  '(?i)((^|/)Localization/[^/]+/.+\\.(loca|xml)$|^Mods/[^/]+/meta\\.lsx$|^Mods/[^/]+/ULTIMA/translation\\.json$|^Mods/[^/]+/MCM_blueprint\\.json$)';
 const META_RE = /^Mods\/([^/]+)\/meta\.lsx$/i;
 const PASSPORT_RE = /^Mods\/[^/]+\/ULTIMA\/translation\.json$/i;
 
@@ -58,6 +60,8 @@ const PakScanSchema = z.strictObject({
   files: z.array(PakFileSchema),
   /** Папки модулей (`Mods/<папка>/meta.lsx`). */
   folders: z.array(z.string()),
+  /** Blueprint меню модов MCM (`Mods/<папка>/MCM_blueprint.json`) как есть. */
+  blueprints: z.array(z.strictObject({ path: z.string(), text: z.string() })),
   /** Паспорт перевода сборки, если это пак перевода ULTIMA. */
   passport: ModpackPassportSchema.nullable().default(null),
   errors: z.array(z.string()),
@@ -93,6 +97,7 @@ export async function scanPak(
     meta: null,
     files: [],
     folders: [],
+    blueprints: [],
     passport: null,
     errors: [],
   };
@@ -121,6 +126,10 @@ export async function scanPak(
         }
         if (PASSPORT_RE.test(rel)) {
           result.passport ??= parsePassport(await readFile(file, 'utf8'));
+          continue;
+        }
+        if (MCM_BLUEPRINT_RE.test(rel)) {
+          result.blueprints.push({ path: rel, text: await readFile(file, 'utf8') });
           continue;
         }
         const language = languageOf(rel);

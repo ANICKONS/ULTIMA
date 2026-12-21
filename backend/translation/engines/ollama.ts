@@ -79,6 +79,7 @@ function instructSystem(
   text: string,
   terms: readonly EngineTerm[],
   examples: readonly EngineTerm[],
+  reference?: EngineTerm,
 ): string {
   const to = languageName(target);
   const glossary =
@@ -95,6 +96,13 @@ function instructSystem(
           'Similar sentences were already translated: reuse their terms and style, but translate the meaning of this text. Where it differs from an example (another creature, name, number or action), follow the text; never copy an example translation:',
           ...examples.map((example) => `- ${example.source} → ${example.target}`),
         ];
+  const earlier =
+    reference === undefined
+      ? []
+      : [
+          `An earlier ${to} translation of an earlier version of this text (it may be outdated or have lost its markup): keep its wording and terms where they still match the text, translate what changed, and place every mark exactly as in the text:`,
+          `- ${reference.source} → ${reference.target}`,
+        ];
   return [
     localizerIntro(source, target),
     'Rules:',
@@ -102,6 +110,7 @@ function instructSystem(
     '- Output only the translation: no quotes, notes or the original text.',
     ...glossary,
     ...memory,
+    ...earlier,
   ].join('\n');
 }
 
@@ -188,12 +197,21 @@ export function createOllamaEngine(options: {
           text,
         );
       // Примеры из памяти — после терминов: термин короче и точнее, пример задаёт формулировку.
+      // Прежний перевод строки — последним, той же парой «английский → перевод»: Hy-MT берёт из
+      // неё формулировки, а метки ставит по тексту. По абзацам — без него (он на всю строку).
       const hyMtTranslate = async (
         text: string,
         terms: readonly EngineTerm[],
         examples: readonly EngineTerm[],
+        reference: EngineTerm | undefined,
       ): Promise<string> => {
-        if (hyMt.split !== true) return generate(text, [...terms, ...examples]);
+        if (hyMt.split !== true) {
+          return generate(text, [
+            ...terms,
+            ...examples,
+            ...(reference === undefined ? [] : [reference]),
+          ]);
+        }
         const parts = text.split(PARAGRAPH_BREAK);
         const out: string[] = [];
         for (const part of parts) {
@@ -207,12 +225,16 @@ export function createOllamaEngine(options: {
         text: string,
         terms: readonly EngineTerm[],
         examples: readonly EngineTerm[],
+        reference: EngineTerm | undefined,
       ): Promise<string> =>
         cleanup(
           await client.chat({
             model,
             messages: [
-              { role: 'system', content: instructSystem(source, target, text, terms, examples) },
+              {
+                role: 'system',
+                content: instructSystem(source, target, text, terms, examples, reference),
+              },
               { role: 'user', content: text },
             ],
             options: {
@@ -233,8 +255,13 @@ export function createOllamaEngine(options: {
           results.set(
             item.id,
             prompt === 'hy-mt'
-              ? await hyMtTranslate(item.text, item.terms ?? [], item.examples ?? [])
-              : await chat(item.text, item.terms ?? [], item.examples ?? []),
+              ? await hyMtTranslate(
+                  item.text,
+                  item.terms ?? [],
+                  item.examples ?? [],
+                  item.reference,
+                )
+              : await chat(item.text, item.terms ?? [], item.examples ?? [], item.reference),
           );
         } catch (error) {
           if (signal.aborted) throw error;

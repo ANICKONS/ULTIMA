@@ -38,9 +38,30 @@ function sameMarkup(grammar: MarkupGrammar, source: string, target: string): boo
   return restored.ok && !restored.repaired;
 }
 
+/** Теги оформления: курсив, жирный, подчёркнутый, перенос. Игра без них работает так же. */
+const STYLE_TAG = /<\s*\/?\s*(?:b|i|u|br)\b[^<>]*>/gi;
+
+/**
+ * Как разметка выглядит в игре: курсив вокруг пробела или пустой и два куска одного оформления
+ * через пробел (`<b>YOUR</b> <b>LIFE</b>`) — то же, что без них и один кусок.
+ */
+export function visualMarkup(text: string): string {
+  let out = text;
+  for (let round = 0; round < 8; round += 1) {
+    const next = out
+      .replace(/<(b|i|u)>(\s*)<\/\1>/gi, '$2')
+      .replace(/<\/(b|i|u)>(\s*)<\1>/gi, '$2');
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
 /**
  * Ошибки перевода относительно английского (без версии: она есть только у строк модов).
- * Нет разметки игры (`grammar: null`) — разметка не сверяется.
+ * Нет разметки игры (`grammar: null`) — разметка не сверяется. Разметка сверяется так, как её
+ * видно в игре (`visualMarkup`); расходится только оформление (курсив, жирный, переносы), а
+ * теги игры и плейсхолдеры те же — `style`, иначе `markup`.
  */
 export function checkTranslation(
   grammar: MarkupGrammar | null,
@@ -49,7 +70,14 @@ export function checkTranslation(
   target: string,
 ): TranslationIssue[] {
   const issues: TranslationIssue[] = [];
-  if (grammar !== null && !sameMarkup(grammar, source, target)) issues.push('markup');
+  if (grammar !== null) {
+    const shownSource = visualMarkup(source);
+    const shownTarget = visualMarkup(target);
+    if (!sameMarkup(grammar, shownSource, shownTarget)) {
+      const plain = (text: string) => text.replace(STYLE_TAG, '');
+      issues.push(sameMarkup(grammar, plain(shownSource), plain(shownTarget)) ? 'style' : 'markup');
+    }
+  }
   // Одно слово («Karlach», «HP») может законно остаться как есть.
   const words = (visible(source).match(LATIN_WORD) ?? []).length;
   if (words >= 2) {
@@ -87,9 +115,19 @@ export function unitState(
     return 'translated';
   }
   if (record !== undefined && record.t !== null) return 'changed';
+  // В файле перевода мода — английский текст как есть: перевода нет, строке нужен перевод.
+  if (unit.native !== null && isCopy(nativeIssues)) return 'todo';
   if (unit.native !== null) return nativeIssues.length === 0 ? 'native' : 'stale';
   return 'todo';
 }
+
+/** Перевод мода — копия оригинала или без букв языка: это не перевод. */
+export const isCopy = (issues: readonly TranslationIssue[]): boolean =>
+  issues.includes('untranslated') || issues.includes('script');
+
+/** Разметка — только оформление или теги игры; `markup` — теги игры или плейсхолдеры. */
+export const isMarkupIssue = (issue: TranslationIssue): boolean =>
+  issue === 'markup' || issue === 'style';
 
 /** Человек вернул строку в очередь: перевод игры и памяти её больше не заполняет. */
 export const isRequeued = (

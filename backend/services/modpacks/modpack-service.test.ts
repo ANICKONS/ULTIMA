@@ -2,7 +2,8 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IntegrationStatus } from '@shared/games';
-import type { ModpackScope } from '@shared/modpacks';
+import type { MenuPlace } from '@shared/mod-menu';
+import { MODPACK_FIX_ENGINE, type ModpackRedo, type ModpackScope } from '@shared/modpacks';
 import { DEFAULT_SETTINGS, mergeSettings, SettingsSchema, type Settings } from '@shared/settings';
 import { createMemoryLogger, createTempDir } from '../../../tests/helpers/temp';
 import { createAppPaths } from '../../core/paths';
@@ -21,7 +22,7 @@ import { createGameRegistry } from '../../games/registry';
 import { mysummercar } from '../../games/mysummercar';
 import type { SettingsStore } from '../settings/settings-store';
 import type { ToolManager } from '../tools/tool-manager';
-import type { TranslationEngine } from '../../translation/types';
+import type { EngineItem, TranslationEngine } from '../../translation/types';
 import { compareScans, createModpackService } from './modpack-service';
 import { createModpackStore } from './modpack-store';
 
@@ -42,9 +43,16 @@ const unit = (key: string, text: string): ModpackUnit => ({
   official: null,
 });
 
-/** Движок-заглушка: «RU:» перед текстом; строку с FAIL не переводит; можно придержать пачку. */
+/**
+ * Движок-заглушка: «RU:» (или `setPrefix`) перед текстом; строку с FAIL и тексты из `fail` не
+ * переводит; можно придержать пачку.
+ */
 function fakeEngine() {
   const seen: string[] = [];
+  /** Прежний перевод, с которым строка ушла движку, — по тексту строки. */
+  const references: Record<string, EngineItem['reference']> = {};
+  let prefix = 'RU:';
+  const failing = new Set<string>();
   let hold: Promise<void> | null = null;
   let release = () => undefined as void;
   let reached = () => undefined as void;
@@ -54,18 +62,30 @@ function fakeEngine() {
     limits: { maxItems: 2, maxChars: 10_000, concurrency: 1 },
     async translate({ items }) {
       seen.push(...items.map((item) => item.text));
+      for (const item of items)
+        if (item.reference !== undefined) references[item.text] = item.reference;
       if (hold !== null) {
         reached();
         await hold;
       }
       return new Map(
-        items.map((item) => [item.id, item.text.includes('FAIL') ? null : `RU:${item.text}`]),
+        items.map((item) => [
+          item.id,
+          item.text.includes('FAIL') || failing.has(item.text) ? null : `${prefix}${item.text}`,
+        ]),
       );
     },
   };
   return {
     engine,
     seen,
+    references,
+    setPrefix: (next: string) => {
+      prefix = next;
+    },
+    fail: (texts: readonly string[]) => {
+      for (const text of texts) failing.add(text);
+    },
     hold: () => {
       whenReached = new Promise<void>((resolve) => {
         reached = resolve;
@@ -139,6 +159,7 @@ function setup(options: { canOpen?: boolean; gamePath?: string | null } = {}) {
             loadOrder: true,
             conflicts: 0,
             strings: units.length,
+            mcm: 0,
             vanillaSame: 0,
             native: 0,
             sourceFiles: 1,
@@ -164,6 +185,7 @@ function setup(options: { canOpen?: boolean; gamePath?: string | null } = {}) {
           english: 1,
           overridden: 0,
           sanitized: 0,
+          menuFiles: 0,
         };
       },
       async assertCanInstall(isRunning: (images: readonly string[]) => Promise<boolean>) {
@@ -460,6 +482,42 @@ describe('перевод сборок: предзаполнение и авто-
       onJob: (job) => jobs.push(job),
     });
 
+  it('строки меню без кода перевода: авто-перевод берёт их, только если попросили', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    const menu: MenuPlace = {
+      kind: 'mod',
+      item: 'menu/mod',
+      name: null,
+      path: [],
+      field: 'description',
+      order: 0,
+      noHandle: true,
+    };
+    env.setUnits([unit('a', 'Hello there'), { ...unit('m', 'Menu tweaks'), mods: [1], menu }]);
+    const { id } = await project(env);
+    await env.service.scan('bg3', id, operation());
+    expect((await env.service.mods('bg3', id))[1]?.menu).toEqual({
+      strings: 1,
+      done: 0,
+      queued: 1,
+      noHandle: 1,
+    });
+    const first = await run(env, id);
+    expect(first.result).toMatchObject({ status: 'done', translated: 1 });
+    expect(env.fake.seen).not.toContain('Menu tweaks');
+    const second = await env.service.translate('bg3', id, {
+      jobId: crypto.randomUUID(),
+      choice: { engine: 'google' },
+      scope: { kind: 'all' },
+      noHandle: true,
+      signal: new AbortController().signal,
+      onJob: () => undefined,
+    });
+    expect(second.result).toMatchObject({ status: 'done', translated: 1 });
+    expect(env.fake.seen).toContain('Menu tweaks');
+    expect((await env.service.mods('bg3', id))[1]?.menu).toMatchObject({ queued: 0, noHandle: 0 });
+  });
+
   it('скан подставляет перевод игры; перевод — очередь в журнал; повтор — только неудачи', async () => {
     const env = setup({ gamePath: await fakeGame() });
     env.setUnits([
@@ -590,8 +648,8 @@ describe('перевод сборок: экран сверки', () => {
     await env.service.scan('bg3', id, operation());
 
     expect(await env.service.mods('bg3', id)).toEqual([
-      { index: 0, name: 'A', category: 'Core', strings: 2, done: 1, queued: 1 },
-      { index: 1, name: 'B', category: null, strings: 2, done: 0, queued: 2 },
+      { index: 0, name: 'A', category: 'Core', strings: 2, done: 1, queued: 1, menu: null },
+      { index: 1, name: 'B', category: null, strings: 2, done: 0, queued: 2, menu: null },
     ]);
     const page = { query: '', offset: 0, limit: 50 };
     const all = await env.service.rows('bg3', id, {
@@ -653,6 +711,68 @@ describe('перевод сборок: экран сверки', () => {
       state: 'changed',
       translation: null,
       previous: { text: 'Mod text', translation: 'RU:Mod text' },
+    });
+  });
+
+  it('меню модов: после текстов мода, в порядке меню; область меню, мода и одной настройки', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    const place = (item: string, field: MenuPlace['field'], order: number): MenuPlace => ({
+      kind: 'setting',
+      item: `menu/setting:${item}`,
+      name: item,
+      path: ['General'],
+      field,
+      order,
+    });
+    env.setUnits([
+      { ...unit('tip', 'Turns it on'), mods: [1], menu: place('on', 'tooltip', 1) },
+      { ...unit('a', 'Fireball'), official: 'Огненный шар' },
+      { ...unit('name', 'Enable'), mods: [1], menu: place('on', 'name', 0) },
+      { ...unit('c', 'Mod text'), mods: [1] },
+      { ...unit('size', 'Size'), mods: [1], menu: place('size', 'name', 2) },
+    ]);
+    await instance();
+    await env.service.setSource('bg3', instanceDir());
+    const { id } = await env.service.create('bg3', 'Main', 'ru');
+    await env.service.scan('bg3', id, operation());
+
+    const mods = await env.service.mods('bg3', id);
+    expect(mods[0]?.menu).toBeNull();
+    expect(mods[1]).toMatchObject({ strings: 4, menu: { strings: 3, done: 0, queued: 3 } });
+    const keys = async (scope: ModpackScope) =>
+      (
+        await env.service.rows('bg3', id, { scope, filter: 'all', query: '', offset: 0, limit: 50 })
+      ).rows.map((row) => row.key);
+    // Мод: сначала его тексты, потом меню — по меню, а не по порядку локализации.
+    expect(await keys({ kind: 'mod', mod: 1 })).toEqual(['c', 'name', 'tip', 'size']);
+    expect(await keys({ kind: 'menu', mod: null })).toEqual(['name', 'tip', 'size']);
+    expect(await keys({ kind: 'menu', mod: 0 })).toEqual([]);
+    expect(await keys({ kind: 'menu', mod: 1, item: 'menu/setting:on' })).toEqual(['name', 'tip']);
+    const rows = await env.service.rows('bg3', id, {
+      scope: { kind: 'all' },
+      filter: 'all',
+      query: '',
+      offset: 0,
+      limit: 50,
+    });
+    expect(rows.rows.find((row) => row.key === 'tip')?.menu).toEqual(place('on', 'tooltip', 1));
+    expect(rows.rows.find((row) => row.key === 'a')?.menu).toBeNull();
+    // Подписи — в переводе, когда имя настройки перевели; вкладки без перевода — в оригинале.
+    expect(rows.rows.find((row) => row.key === 'tip')?.menuNames).toEqual({
+      name: null,
+      group: ['General'],
+    });
+    await env.service.edit('bg3', id, 'name', 'Включить');
+    const named = await env.service.rows('bg3', id, {
+      scope: { kind: 'menu', mod: 1, item: 'menu/setting:on' },
+      filter: 'all',
+      query: '',
+      offset: 0,
+      limit: 50,
+    });
+    expect(named.rows.find((row) => row.key === 'tip')?.menuNames).toEqual({
+      name: 'Включить',
+      group: ['General'],
     });
   });
 });
@@ -785,6 +905,341 @@ describe('перевод сборок: решения по сверке', () => 
     });
     // Не к месту — пропускается: проверять нечего, оставлять нечего.
     expect((await env.service.decide('bg3', id, 'keep-native', { keys: ['m'] })).changed).toBe(0);
+  });
+
+  it('«Оставить все» и «Вернуть»: вернуть можно только то, что оставило одно решение', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    const id = await prepared(env);
+    await env.service.translate('bg3', id, {
+      jobId: crypto.randomUUID(),
+      choice: { engine: 'google' },
+      scope: { kind: 'all' },
+      signal: new AbortController().signal,
+      onJob: () => undefined,
+    });
+    // «Old mod one» тоже переведён ИИ: три черновика.
+    const own = await env.service.decide('bg3', id, 'review', { keys: ['s'] });
+    expect(own).toMatchObject({ changed: 1 });
+    const all = await env.service.decide('bg3', id, 'review', {
+      scope: { kind: 'all' },
+      filter: 'machine',
+      query: '',
+    });
+    expect(all.changed).toBe(2);
+    expect(all.batch).not.toBeNull();
+    expect(all.batch).not.toBe(own.batch);
+    expect(all.project.progress).toMatchObject({ machine: 0 });
+    const records = await env.journal(id).load();
+    expect([records.get('m')?.ts, records.get('n')?.ts]).toEqual([all.batch, all.batch]);
+
+    // «Вернуть» — только по метке решения; метка — только для «Вернуть».
+    await expect(env.service.decide('bg3', id, 'unreview', { keys: ['m'] })).rejects.toMatchObject({
+      code: 'VALIDATION',
+    });
+    await expect(
+      env.service.decide('bg3', id, 'review', { batch: all.batch ?? 0 }),
+    ).rejects.toMatchObject({ code: 'VALIDATION' });
+
+    const back = await env.service.decide('bg3', id, 'unreview', { batch: all.batch ?? 0 });
+    expect(back.changed).toBe(2);
+    expect(back.project.progress).toMatchObject({ machine: 2 });
+    const drafts = await env.service.rows('bg3', id, { ...page, filter: 'machine' });
+    expect(drafts.rows.map((row) => [row.key, row.origin, row.engine])).toEqual([
+      ['m', 'ai', 'fake'],
+      ['n', 'ai', 'fake'],
+    ]);
+    // Строку, которую оставили отдельно, «Вернуть» не трогает.
+    expect((await env.journal(id).load()).get('s')).toMatchObject({ o: 'reviewed' });
+  });
+
+  it('перевести заново: только черновики; новый перевод вместо черновика, неудача его оставляет', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    const id = await prepared(env);
+    const translate = (redo?: ModpackRedo) =>
+      env.service.translate('bg3', id, {
+        jobId: crypto.randomUUID(),
+        choice: { engine: 'google' },
+        scope: { kind: 'all' },
+        ...(redo === undefined ? {} : { redo }),
+        signal: new AbortController().signal,
+        onJob: () => undefined,
+      });
+    await translate();
+    await env.service.decide('bg3', id, 'review', { keys: ['s'] });
+    env.fake.seen.length = 0;
+    env.fake.setPrefix('NEW:');
+    env.fake.fail(['Machine two']);
+
+    const again = await translate({ scope: { kind: 'all' }, filter: 'all', query: '' });
+    // Перевод игры и оставленная строка не уходят движку.
+    expect(new Set(env.fake.seen)).toEqual(new Set(['Machine one', 'Machine two']));
+    expect(again.result).toMatchObject({ translated: 1, failed: 1 });
+    expect(again.project.progress).toMatchObject({ machine: 2, failed: 0 });
+    const records = await env.journal(id).load();
+    expect(records.get('m')).toMatchObject({ t: 'NEW:Machine one', o: 'ai' });
+    expect(records.get('n')).toMatchObject({ t: 'RU:Machine two', o: 'ai' });
+    expect(records.get('s')).toMatchObject({ o: 'reviewed' });
+
+    // Ключ без черновика — переводить нечего.
+    env.fake.seen.length = 0;
+    const none = await translate({ keys: ['s', 'a'] });
+    expect(none.result).toMatchObject({ status: 'done', translated: 0, failed: 0 });
+    expect(env.fake.seen).toEqual([]);
+  });
+
+  it('«Проверка» и «Исправить»: числа и разметка — сами, новые слова — нет', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    env.setUnits([
+      unit('n', 'Lasts 2 turns.'),
+      unit('w', 'Heals you.'),
+      unit('b', '<b>Bold move</b>'),
+    ]);
+    await instance();
+    await env.service.setSource('bg3', instanceDir());
+    const { id } = await env.service.create('bg3', 'Main', 'ru');
+    await env.service.scan('bg3', id, operation());
+    await env.service.edit('bg3', id, 'n', 'Длится 2 хода.');
+    await env.service.edit('bg3', id, 'w', 'Лечит вас.');
+    // Правка без тега оригинала — замечание «Проверки».
+    await env.service.edit('bg3', id, 'b', 'Смелый ход');
+    env.setUnits([
+      unit('n', 'Lasts 3 turns.'),
+      unit('w', 'Heals all allies.'),
+      unit('b', '<b>Bold move</b>'),
+    ]);
+    await env.service.scan('bg3', id, operation());
+
+    const rows = (filter: 'all' | 'checks' | 'changed') =>
+      env.service.rows('bg3', id, { ...page, filter });
+    const checks = await rows('checks');
+    // Жирный пропал — другое оформление, теги игры те же.
+    expect(checks.rows.map((row) => [row.key, row.issues, row.fix])).toEqual([
+      ['b', ['style'], 'exact'],
+    ]);
+    expect(checks.counts).toMatchObject({ checks: 1, changed: 2, fixable: 1 });
+    const changed = await rows('changed');
+    expect(changed.rows.map((row) => [row.key, row.fix])).toEqual([
+      ['n', 'exact'],
+      ['w', null],
+    ]);
+    expect(changed.counts.fixable).toBe(1);
+    expect((await rows('all')).counts.fixable).toBe(2);
+
+    const fixed = await env.service.decide('bg3', id, 'fix', {
+      scope: { kind: 'all' },
+      filter: 'all',
+      query: '',
+    });
+    expect(fixed.changed).toBe(2);
+    const records = await env.journal(id).load();
+    expect(records.get('n')).toMatchObject({
+      t: 'Длится 3 хода.',
+      s: 'Lasts 3 turns.',
+      o: 'manual',
+      r: 'fix',
+    });
+    expect(records.get('b')).toMatchObject({ t: '<b>Смелый ход</b>', o: 'manual', r: 'fix' });
+    expect(records.get('w')).toMatchObject({ t: 'Лечит вас.', s: 'Heals you.' });
+    expect((await rows('all')).counts).toMatchObject({
+      checks: 0,
+      changed: 1,
+      fixable: 0,
+      // «Переведено» — исправленные правки в «Исправленных» (источник — по-прежнему ваш).
+      done: 2,
+      fixed: 2,
+      mine: 0,
+      machine: 0,
+      native: 0,
+    });
+  });
+
+  it('переводы модов: копия оригинала — без перевода, правленый оригинал — черновик на проверку', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    const native = (text: string, version = '1') => ({ text, version, mod: 0 });
+    env.setUnits([
+      // В файле перевода мода — английский как есть.
+      { ...unit('c', 'Why do I feel joy?'), native: native('Why do I feel joy?') },
+      // Версия оригинала выше, числа сходятся / не сходятся.
+      { ...unit('o', 'Lasts 2 turns.'), version: '3', native: native('Длится 2 хода.') },
+      { ...unit('x', 'Lasts 4 turns.'), version: '3', native: native('Длится 2 хода.') },
+      // Курсив на слове, которое в переводе не найти, — только оформление.
+      {
+        ...unit('s', 'Mayrina <i>can</i> be annoying.'),
+        native: native('Майрина и мертвого достанет.'),
+      },
+      // Тег игры потерян — сам не исправит.
+      {
+        ...unit('m', 'Gain <LSTag Tooltip="Proficiency">Proficiency</LSTag> now.'),
+        native: native('Получите бонус сейчас.'),
+      },
+    ]);
+    await instance();
+    await env.service.setSource('bg3', instanceDir());
+    const { id } = await env.service.create('bg3', 'Main', 'ru');
+    const scanned = await env.service.scan('bg3', id, operation());
+    expect(scanned.progress).toMatchObject({ todo: 1, stale: 4 });
+
+    const all = await env.service.rows('bg3', id, { ...page, filter: 'all' });
+    expect(all.rows.map((row) => [row.key, row.state, row.fix])).toEqual([
+      ['c', 'todo', null],
+      ['o', 'stale', 'draft'],
+      ['x', 'stale', null],
+      ['s', 'stale', 'draft'],
+      ['m', 'stale', null],
+    ]);
+    expect(all.counts).toMatchObject({
+      checks: 4,
+      fixable: 2,
+      // «Проверка» — по главной ошибке, части складываются в число вкладки.
+      'check-outdated': 2,
+      'check-style': 1,
+      'check-markup': 1,
+      'check-copy': 0,
+      'check-failed': 0,
+    });
+    const outdated = await env.service.rows('bg3', id, { ...page, filter: 'check-outdated' });
+    expect(outdated.rows.map((row) => row.key)).toEqual(['o', 'x']);
+    // Копию оставить нельзя: это не перевод.
+    expect((await env.service.decide('bg3', id, 'keep-native', { keys: ['c'] })).changed).toBe(0);
+
+    const fixed = await env.service.decide('bg3', id, 'fix', {
+      scope: { kind: 'all' },
+      filter: 'checks',
+      query: '',
+    });
+    expect(fixed).toMatchObject({ changed: 2, drafts: 2 });
+    // Черновики исправлений — в «Исправленных», а не в «Авто-переводе».
+    expect((await env.service.rows('bg3', id, { ...page, filter: 'machine' })).total).toBe(0);
+    const after = await env.service.rows('bg3', id, { ...page, filter: 'fixed' });
+    expect(after.counts.drafts).toBe(2);
+    expect(after.rows.map((row) => [row.key, row.translation, row.engine, row.issues])).toEqual([
+      ['o', 'Длится 2 хода.', MODPACK_FIX_ENGINE, []],
+      ['s', 'Майрина и мертвого достанет.', MODPACK_FIX_ENGINE, []],
+    ]);
+    // Черновики — не ошибки: в «Проверке» остались только те, что сам не исправит.
+    expect(
+      (await env.service.rows('bg3', id, { ...page, filter: 'checks' })).rows.map((row) => row.key),
+    ).toEqual(['x', 'm']);
+    // Оставили — по-прежнему не ошибка: оформление человек видел.
+    await env.service.decide('bg3', id, 'review', { keys: ['s'] });
+    const kept = await env.service.rows('bg3', id, { ...page, filter: 'all', query: 'Майрина' });
+    expect(kept.rows[0]).toMatchObject({ origin: 'reviewed', issues: [] });
+    // Оставленное исправление — по-прежнему в «Исправленных», черновиков среди них — один.
+    expect((await env.service.rows('bg3', id, { ...page, filter: 'fixed' })).counts).toMatchObject({
+      done: 2,
+      fixed: 2,
+      machine: 0,
+      mine: 0,
+      drafts: 1,
+    });
+    expect((await env.journal(id).load()).get('s')).toMatchObject({ o: 'reviewed', r: 'fix' });
+  });
+
+  it('исправить с ИИ: строки с ошибкой — заново с опорой на прежний перевод, итог — черновики', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    const native = (text: string, version = '1') => ({ text, version, mod: 0 });
+    env.setUnits([
+      // Тег игры потерян — «Исправить» сам не справится.
+      {
+        ...unit('m', 'Gain <LSTag Tooltip="Proficiency">Proficiency</LSTag> now.'),
+        native: native('Получите бонус сейчас.'),
+      },
+      // Оригинал поправили, числа другие.
+      { ...unit('o', 'Lasts 4 turns.'), version: '3', native: native('Длится 2 хода.') },
+      unit('t', 'Plain todo text.'),
+    ]);
+    await instance();
+    await env.service.setSource('bg3', instanceDir());
+    const { id } = await env.service.create('bg3', 'Main', 'ru');
+    await env.service.scan('bg3', id, operation());
+    const checks = { scope: { kind: 'all' as const }, filter: 'checks' as const, query: '' };
+    expect((await env.service.rows('bg3', id, { ...page, filter: 'checks' })).counts).toMatchObject(
+      {
+        checks: 2,
+        repairable: 2,
+      },
+    );
+    const translate = (extra: { repair?: ModpackRedo; redo?: ModpackRedo }) =>
+      env.service.translate('bg3', id, {
+        jobId: crypto.randomUUID(),
+        choice: { engine: 'google' },
+        scope: { kind: 'all' },
+        ...extra,
+        signal: new AbortController().signal,
+        onJob: () => undefined,
+      });
+    await expect(translate({ repair: checks, redo: checks })).rejects.toMatchObject({
+      code: 'VALIDATION',
+    });
+
+    const fixed = await translate({ repair: checks });
+    // Только строки с ошибкой, без строки очереди; у каждой — прежний перевод мода без тегов.
+    expect(env.fake.seen).toEqual(['Gain <g1>Proficiency</g1> now.', 'Lasts 4 turns.']);
+    expect(env.fake.references['Gain <g1>Proficiency</g1> now.']).toEqual({
+      source: 'Gain Proficiency now.',
+      target: 'Получите бонус сейчас.',
+    });
+    expect(env.fake.references['Lasts 4 turns.']).toEqual({
+      source: 'Lasts 4 turns.',
+      target: 'Длится 2 хода.',
+    });
+    expect(fixed.result).toMatchObject({ translated: 2, failed: 0 });
+    const records = await env.journal(id).load();
+    expect(records.get('m')).toMatchObject({
+      o: 'ai',
+      t: 'RU:Gain <LSTag Tooltip="Proficiency">Proficiency</LSTag> now.',
+    });
+    expect(records.get('t')).toBeUndefined();
+    // Итог — черновики на проверку, в «Исправленных».
+    expect(records.get('m')).toMatchObject({ r: 'ai' });
+    const repaired = await env.service.rows('bg3', id, { ...page, filter: 'fixed' });
+    expect(repaired.rows.map((row) => [row.key, row.fixed, row.origin])).toEqual([
+      ['m', 'ai', 'ai'],
+      ['o', 'ai', 'ai'],
+    ]);
+    expect(repaired.counts).toMatchObject({ fixed: 2, machine: 0, drafts: 2 });
+  });
+
+  it('авто-перевод очереди: у устаревшего перевода мода и изменившейся строки — опора', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    env.setUnits([
+      {
+        ...unit('o', 'Lasts 4 turns.'),
+        version: '3',
+        native: { text: 'Длится 2 хода.', version: '1', mod: 0 },
+      },
+      unit('c', 'Heals you.'),
+      unit('t', 'Plain todo text.'),
+    ]);
+    await instance();
+    await env.service.setSource('bg3', instanceDir());
+    const { id } = await env.service.create('bg3', 'Main', 'ru');
+    await env.service.scan('bg3', id, operation());
+    await env.service.edit('bg3', id, 'c', 'Лечит вас.');
+    env.setUnits([
+      {
+        ...unit('o', 'Lasts 4 turns.'),
+        version: '3',
+        native: { text: 'Длится 2 хода.', version: '1', mod: 0 },
+      },
+      unit('c', 'Heals all allies.'),
+      unit('t', 'Plain todo text.'),
+    ]);
+    await env.service.scan('bg3', id, operation());
+    await env.service.translate('bg3', id, {
+      jobId: crypto.randomUUID(),
+      choice: { engine: 'google' },
+      scope: { kind: 'all' },
+      signal: new AbortController().signal,
+      onJob: () => undefined,
+    });
+    expect(new Set(env.fake.seen)).toEqual(
+      new Set(['Lasts 4 turns.', 'Heals all allies.', 'Plain todo text.']),
+    );
+    expect(env.fake.references).toEqual({
+      'Lasts 4 turns.': { source: 'Lasts 4 turns.', target: 'Длится 2 хода.' },
+      'Heals all allies.': { source: 'Heals you.', target: 'Лечит вас.' },
+    });
   });
 
   it('решение во время перевода главнее ответа движка', async () => {

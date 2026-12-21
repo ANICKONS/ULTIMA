@@ -47,6 +47,17 @@ export const MAX_UNIT_CHARS = 20_000;
 export const TranslationUnitSchema = z.strictObject({
   key: z.string().min(1).max(512),
   text: z.string().min(1).max(MAX_UNIT_CHARS),
+  /**
+   * Прежний перевод строки — опора для ИИ: 	ranslation сделан для source (прежний английский
+   * или тот же, если прежний неизвестен). Модель сохраняет его формулировки, переводит то, что
+   * изменилось, и ставит разметку по 	ext. Переводчик без подсказок (Google) его не читает.
+   */
+  reference: z
+    .strictObject({
+      source: z.string().min(1).max(MAX_UNIT_CHARS),
+      translation: z.string().min(1).max(MAX_UNIT_CHARS),
+    })
+    .optional(),
 });
 export type TranslationUnit = z.infer<typeof TranslationUnitSchema>;
 

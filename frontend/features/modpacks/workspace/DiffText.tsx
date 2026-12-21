@@ -1,6 +1,8 @@
 // «Было» или «стало» с подсветкой: удалённые слова — красным с зачёркиванием, добавленные —
-// зелёным. Общая часть обычным текстом.
+// зелёным, разметка игры (теги, плейсхолдеры) — своими цветами, как в строках. Тег — один
+// токен разницы, поэтому кусок разницы никогда не режет тег пополам.
 import { memo, useMemo } from 'react';
+import { Highlighted } from '../../editor/StringRow';
 import { diffWords } from './word-diff';
 
 export const DiffText = memo(function DiffText(props: {
@@ -13,10 +15,10 @@ export const DiffText = memo(function DiffText(props: {
     <>
       {diff[props.side].map((part, index) =>
         part.op === 'same' ? (
-          <span key={index}>{part.text}</span>
+          <Highlighted key={index} text={part.text} query="" />
         ) : (
           <span key={index} className={part.op === 'added' ? 'diff-add' : 'diff-del'}>
-            {part.text}
+            <Highlighted text={part.text} query="" />
           </span>
         ),
       )}

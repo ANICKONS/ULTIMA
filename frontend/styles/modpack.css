@@ -71,6 +71,55 @@
     border-color: var(--line);
     background-color: rgb(var(--surface-3));
   }
+  /* Раздел (категория MO2) — ветка дерева: моды под ним с отступом и линией слева. Ветка, где
+   * выбор, — в рамке, заголовок яркий, линия светлее, выбранный мод — белой чертой на линии. */
+  .mp-group {
+    margin-top: 6px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    transition:
+      background-color var(--dur-base) var(--ease-standard),
+      border-color var(--dur-base) var(--ease-standard);
+  }
+  .mp-group > .mp-category {
+    margin-top: 0;
+  }
+  .mp-group[data-active] {
+    border-color: var(--line-subtle);
+    background-color: rgb(255 255 255 / 0.03);
+  }
+  .mp-group[data-active][data-open] {
+    padding-bottom: 4px;
+  }
+  .mp-group[data-active] > .mp-category {
+    color: rgb(var(--fg));
+  }
+  /* Выбран сам раздел — его заголовок как выбранный мод. */
+  .mp-group > .mp-category[aria-pressed='true'] {
+    background-color: rgb(var(--surface-3));
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .mp-group-mods {
+    margin: 2px 4px 0 11px;
+    padding-left: 7px;
+    border-left: 1px solid var(--line-subtle);
+  }
+  .mp-group[data-active] .mp-group-mods {
+    border-left-color: rgb(255 255 255 / 0.22);
+  }
+  .mp-group-mods .mp-mod {
+    position: relative;
+  }
+  .mp-group-mods .mp-mod[aria-pressed='true']::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    bottom: 7px;
+    left: -9px;
+    width: 3px;
+    border-radius: 3px;
+    background-color: rgb(var(--fg));
+  }
   .mp-mod-bar {
     height: 3px;
     overflow: hidden;
@@ -141,16 +190,31 @@
     border-radius: 9999px;
     background-color: rgb(var(--fg-4));
   }
-  .mp-dot[data-state='translated'],
-  .mp-dot[data-state='native'] {
+  /* Цвет точки — как у фильтра строки (views.ts): ваш перевод — зелёный, черновик ИИ —
+   * фиолетовый, из игры — синий, из мода — бирюзовый, оригинал изменился — янтарь,
+   * перевод мода устарел — оранжевый, неудача — красный, без перевода — серый. */
+  .mp-dot[data-state='translated'] {
     background-color: rgb(var(--success) / 0.75);
+  }
+  .mp-dot[data-state='native'],
+  .mp-dot[data-origin='native'] {
+    background-color: rgb(var(--mp-teal) / 0.8);
+  }
+  .mp-dot[data-origin='official'] {
+    background-color: rgb(var(--info) / 0.9);
   }
   .mp-dot[data-machine] {
     background-color: rgb(var(--ai) / 0.85);
   }
-  .mp-dot[data-state='changed'],
-  .mp-dot[data-state='stale'] {
+  /* Исправленные — розовые, и черновик исправления тоже: он в «Исправленных». */
+  .mp-dot[data-fixed] {
+    background-color: rgb(var(--mp-pink) / 0.9);
+  }
+  .mp-dot[data-state='changed'] {
     background-color: rgb(var(--warning) / 0.9);
+  }
+  .mp-dot[data-state='stale'] {
+    background-color: rgb(var(--mp-orange) / 0.9);
   }
   .mp-dot[data-state='failed'] {
     background-color: rgb(var(--danger));
@@ -166,8 +230,9 @@
     overflow-wrap: anywhere;
     color: rgb(var(--fg));
   }
+  /* «Было» в списке изменений — тише «Стало», но читается. */
   .mp-text[data-dim] {
-    color: rgb(var(--fg-3));
+    color: rgb(var(--fg-2));
   }
   .mp-tag {
     display: inline-block;
@@ -184,9 +249,533 @@
   }
 
   /* ── Строки с полем перевода (как в редакторе проекта) ───────── */
+  /* Справа только «скопировать оригинал» и «очистить»: остальное — в полосе под полем. */
   .mp-edit-head,
   .mp-edit-row {
-    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) 120px;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) 62px;
+  }
+  /* Имя мода над первой строкой мода (строки идут мод за модом), когда слева выбран не один
+   * мод: тихо, с линией до края — разделитель, а не заголовок. */
+  .mp-row-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 4px 6px;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    color: rgb(var(--fg-3));
+  }
+  .mp-row-group::after {
+    content: '';
+    height: 1px;
+    min-width: 24px;
+    flex: 1;
+    background-color: var(--line-subtle);
+  }
+  /* Разделитель строк меню настроек: путь в меню, значок в цвете меню. */
+  .mp-row-group[data-menu] {
+    gap: 8px;
+    color: rgb(var(--fg-2));
+  }
+  .mp-row-group[data-menu] svg {
+    flex: none;
+    color: rgb(var(--menu));
+  }
+  /* Действия полосы: в длинном списке кнопки под каждой строкой рябят. У выбранной строки они
+   * на виду (и переносятся под подпись в узкой колонке); у остальных — поверх конца подписи при
+   * наведении и фокусе, места не занимают: строка не выше и не прыгает. */
+  .mp-edit-row {
+    --mp-row-bg: rgb(var(--surface-1));
+  }
+  .mp-edit-row:focus-within,
+  .mp-edit-row[aria-selected='true'] {
+    --mp-row-bg: rgb(var(--surface-2));
+  }
+  .mp-edit-row .row-draft {
+    position: relative;
+  }
+  .row-draft-actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+  .mp-edit-row:not([aria-selected='true']) .row-draft-actions {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    padding-left: 22px;
+    background: linear-gradient(to right, transparent, var(--mp-row-bg) 18px);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+    transition: opacity var(--dur-fast) var(--ease-standard);
+  }
+  .mp-edit-row:not([aria-selected='true']):is(:hover, :focus-within) .row-draft-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* Полоса под полем: что со строкой и что сделать (как «Черновик ИИ»), в тоне состояния. */
+  .row-draft[data-tone='orange'] {
+    color: color-mix(in oklab, rgb(var(--mp-orange)) 80%, white);
+  }
+  .row-draft[data-tone='orange'] .row-draft-action {
+    background-color: rgb(var(--mp-orange) / 0.1);
+  }
+  .row-draft[data-tone='orange'] .row-draft-action:hover {
+    background-color: rgb(var(--mp-orange) / 0.22);
+  }
+  .row-draft[data-tone='warning'] {
+    color: color-mix(in oklab, rgb(var(--warning)) 80%, white);
+  }
+  .row-draft[data-tone='warning'] .row-draft-action {
+    background-color: rgb(var(--warning) / 0.1);
+  }
+  .row-draft[data-tone='warning'] .row-draft-action:hover {
+    background-color: rgb(var(--warning) / 0.22);
+  }
+  .row-draft[data-tone='danger'] {
+    color: color-mix(in oklab, rgb(var(--danger)) 78%, white);
+  }
+  .row-draft[data-tone='danger'] .row-draft-action {
+    background-color: rgb(var(--danger) / 0.1);
+  }
+  .row-draft[data-tone='danger'] .row-draft-action:hover {
+    background-color: rgb(var(--danger) / 0.22);
+  }
+  .row-draft[data-tone='quiet'] {
+    color: rgb(var(--fg-3));
+  }
+  .row-draft[data-tone='quiet'] .row-draft-label {
+    font-weight: 500;
+  }
+  /* «Исправить» — в цвете успеха: программа починит сама. */
+  .row-draft .row-draft-action[data-kind='fix'] {
+    color: color-mix(in oklab, rgb(var(--success)) 70%, white);
+    background-color: rgb(var(--success) / 0.12);
+  }
+  /* «С ИИ» — в цвете авто-перевода: строку заново переведёт ИИ. */
+  .row-draft .row-draft-action[data-kind='ai'] {
+    color: color-mix(in oklab, rgb(var(--ai)) 70%, white);
+    background-color: rgb(var(--ai) / 0.14);
+  }
+  .row-draft .row-draft-action[data-kind='ai']:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--ai) / 0.26);
+  }
+  .row-draft .row-draft-action[data-kind='fix']:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--success) / 0.24);
+  }
+  /* Прежний перевод или перевод мода — под полосой, читаемо, но тише своего перевода. */
+  .row-draft-note {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    padding-inline: 4px;
+    font-size: var(--text-caption);
+    line-height: 1.5;
+    color: rgb(var(--fg-2));
+    overflow-wrap: anywhere;
+  }
+  .row-draft-note > b {
+    font-weight: 600;
+    color: rgb(var(--fg-3));
+  }
+  /* ── Панель фильтров: вкладки, под чертой — уточнения ─────────── */
+  .mp-toolbar-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  /* Путь области справа от вкладок: «Вся сборка › раздел › мод». */
+  .mp-scope {
+    display: inline-flex;
+    height: 30px;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding: 0 10px 0 8px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 9px;
+    font-size: var(--text-label);
+    background-color: rgb(255 255 255 / 0.04);
+  }
+  .mp-scope-link {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 180px;
+    align-items: center;
+    gap: 5px;
+    border-radius: 6px;
+    color: rgb(var(--fg-3));
+    transition: color var(--dur-fast) var(--ease-standard);
+  }
+  .mp-scope-link:hover {
+    color: rgb(var(--fg));
+  }
+  .mp-scope-link:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 2px;
+  }
+  .mp-scope-sep {
+    flex: none;
+    color: rgb(var(--fg-4));
+  }
+  .mp-scope-current {
+    min-width: 0;
+    max-width: 240px;
+    overflow: hidden;
+    font-weight: 600;
+    color: rgb(var(--fg));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mp-toolbar {
+    padding: 4px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+  }
+  .mp-toolbar-sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 2px;
+    margin-top: 4px;
+    padding: 0 4px;
+    border-top: 1px solid var(--line-subtle);
+  }
+  /* Уточнение тише вкладки: без подложки и рамки, точка и число его цвета; выбранное — светлый
+   * текст и линия его цвета снизу, как у вкладок второго уровня. */
+  .mp-sub {
+    position: relative;
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 9px;
+    font-size: var(--text-label);
+    font-weight: 500;
+    white-space: nowrap;
+    color: rgb(var(--fg-3));
+    transition: color var(--dur-fast) var(--ease-standard);
+  }
+  .mp-sub::after {
+    content: '';
+    position: absolute;
+    right: 7px;
+    bottom: -1px;
+    left: 7px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: rgb(var(--mp-hue));
+    opacity: 0;
+    transform: scaleX(0.4);
+    transition:
+      opacity var(--dur-base) var(--ease-standard),
+      transform var(--dur-base) var(--ease-standard);
+  }
+  .mp-sub:hover {
+    color: rgb(var(--fg));
+  }
+  .mp-sub:hover::after {
+    opacity: 0.35;
+    transform: scaleX(1);
+  }
+  .mp-sub[aria-pressed='true'] {
+    color: rgb(var(--fg));
+  }
+  .mp-sub[aria-pressed='true']::after {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  .mp-sub:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: -2px;
+    border-radius: 6px;
+  }
+  .mp-sub-count {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: color-mix(in oklab, rgb(var(--mp-hue)) 80%, white);
+  }
+  .mp-sub[data-hue='neutral'] .mp-sub-count {
+    color: rgb(var(--fg-3));
+  }
+
+  /* ── Действия ко всем строкам экрана — плавающей панелью внизу списка ─ */
+  .mp-list {
+    container: mplist / inline-size;
+  }
+  /* Последние строки прокручиваются из-под панели. */
+  .mp-list:has(.mp-bulk) .mp-list-scroll {
+    padding-bottom: 72px;
+  }
+  /* По центру через поля, а не left: 50% — иначе ширина ограничена половиной списка и кнопки
+   * переносятся. */
+  .mp-bulk {
+    position: absolute;
+    right: 0;
+    bottom: 18px;
+    left: 0;
+    z-index: 5;
+    display: flex;
+    width: max-content;
+    max-width: calc(100% - 48px);
+    margin-inline: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background-color: rgb(var(--surface-2) / 0.94);
+    box-shadow:
+      0 16px 36px -12px rgb(0 0 0 / 0.8),
+      inset 0 1px 0 rgb(255 255 255 / 0.06);
+    animation: mp-bulk-in var(--dur-base) var(--ease-standard);
+  }
+  :where([data-theme='glass']) .mp-bulk {
+    background-color: rgb(var(--glass) / 0.82);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    backdrop-filter: blur(14px) saturate(1.15);
+    border-color: rgb(255 255 255 / 0.1);
+  }
+  @keyframes mp-bulk-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  /* Действие — тонированная кнопка в цвет итога: «Исправить» и «Оставить» — зелёные,
+   * черновики — цвета ИИ. */
+  .mp-action {
+    display: inline-flex;
+    height: 26px;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 9px;
+    border: 1px solid rgb(var(--mp-hue) / 0.3);
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: color-mix(in oklab, rgb(var(--mp-hue)) 70%, white);
+    background-color: rgb(var(--mp-hue) / 0.12);
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .mp-bulk .mp-action {
+    height: 32px;
+    padding-inline: 13px;
+    border-radius: 9px;
+    font-size: var(--text-label);
+  }
+  .mp-action[data-hue='neutral'] {
+    color: rgb(var(--fg-2));
+    background-color: rgb(255 255 255 / 0.05);
+    border-color: var(--line);
+  }
+  .mp-action:hover:not(:disabled) {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--mp-hue) / 0.22);
+    border-color: rgb(var(--mp-hue) / 0.5);
+  }
+  .mp-action:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .mp-action:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 1px;
+  }
+  .mp-action-count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+  }
+  .mp-label-short {
+    display: none;
+  }
+  /* Узкий список (панель справа открыта, окно 1280 px): подписи короче — «Исправить 53». */
+  @container mplist (max-width: 619px) {
+    .mp-label-long {
+      display: none;
+    }
+    .mp-label-short {
+      display: inline;
+    }
+  }
+  /* «Очистить всё» — над быстрыми действиями строк, на месте их «очистить»: видна всегда. */
+  .mp-head-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .mp-head-actions .row-action {
+    opacity: 1;
+    color: rgb(var(--fg-3));
+  }
+  .mp-head-actions .row-action:hover:not(:disabled) {
+    color: rgb(var(--danger));
+    background-color: rgb(var(--danger) / 0.12);
+  }
+  .mp-head-actions .row-action:disabled {
+    opacity: 0.35;
+  }
+  /* Прежний перевод или перевод мода в пустом поле — тусклой подсказкой курсивом: не спутать с
+   * готовым переводом. Текст рисует слой подсветки (теги — своими цветами, приглушённо, чтобы
+   * сравнивать с оригиналом), placeholder с тем же текстом прозрачен: он для чтения с экрана и
+   * той же высоты поля. У выбранной строки подсказка под полосой, а в поле — обычная. */
+  .mp-edit-row .string-field-layer[data-suggestion] {
+    font-style: italic;
+    color: rgb(var(--fg-4) / 0.85);
+  }
+  .mp-edit-row
+    .string-field-layer[data-suggestion]
+    :is(.tok-lstag, .tok-break, .tok-tag, .tok-placeholder) {
+    opacity: 0.72;
+  }
+  .mp-edit-row .string-field-input[data-suggestion]::placeholder {
+    color: transparent;
+    font-style: italic;
+  }
+  /* Цвет вкладки, уточнения и точки строки — один на состояние (views.ts). */
+  :root {
+    --mp-orange: 251 146 60;
+    --mp-teal: 45 212 191;
+    --mp-pink: 244 114 182;
+  }
+  [data-hue] {
+    --mp-hue: var(--fg-3);
+  }
+  [data-hue='warning'] {
+    --mp-hue: var(--warning);
+  }
+  [data-hue='orange'] {
+    --mp-hue: var(--mp-orange);
+  }
+  [data-hue='danger'] {
+    --mp-hue: var(--danger);
+  }
+  [data-hue='pink'] {
+    --mp-hue: var(--mp-pink);
+  }
+  [data-hue='ai'] {
+    --mp-hue: var(--ai);
+  }
+  [data-hue='success'] {
+    --mp-hue: var(--success);
+  }
+  [data-hue='teal'] {
+    --mp-hue: var(--mp-teal);
+  }
+  [data-hue='info'] {
+    --mp-hue: var(--info);
+  }
+  [data-hue='menu'] {
+    --mp-hue: var(--menu);
+  }
+  .mp-chip-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 9999px;
+    background-color: rgb(var(--mp-hue));
+  }
+  /* Вкладки вида — как сегменты, но переносятся в узкой колонке; число — плашкой цвета вкладки. */
+  .mp-views {
+    display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .mp-view {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 11px;
+    border: 1px solid transparent;
+    border-radius: var(--r-control);
+    font-size: var(--text-label);
+    font-weight: 500;
+    white-space: nowrap;
+    color: rgb(var(--fg-3));
+    transition:
+      color var(--dur-base) var(--ease-standard),
+      background-color var(--dur-base) var(--ease-standard),
+      border-color var(--dur-base) var(--ease-standard);
+  }
+  .mp-view:hover {
+    color: rgb(var(--fg-2));
+  }
+  .mp-view[aria-checked='true'] {
+    color: rgb(var(--fg));
+    background-color: rgb(255 255 255 / 0.1);
+    border-color: var(--line-strong);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  .mp-view:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 1px;
+  }
+  /* Узкая колонка (панель справа открыта, окно 1280 px): вкладки без значков и теснее — в одну
+   * строку, а не в две. Все пять с числами занимают около 620 px, без значков — около 560. */
+  .mp-viewbar {
+    container: mpbar / inline-size;
+  }
+  @container mpbar (max-width: 639px) {
+    .mp-view {
+      gap: 5px;
+      padding-inline: 7px;
+    }
+    .mp-view > svg {
+      display: none;
+    }
+    .mp-views .mp-view-count {
+      padding-inline: 4px;
+    }
+  }
+
+  /* Полоса строки в узкой колонке: подпись в одну строку, кнопки переносятся под неё. */
+  .mp-edit-row .row-draft {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .mp-edit-row .row-draft-label {
+    min-width: 7rem;
+    flex: 1 1 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mp-view-count {
+    padding: 0 5px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: rgb(var(--fg-3));
+    background-color: rgb(255 255 255 / 0.06);
+  }
+  .mp-view[aria-checked='true'] .mp-view-count {
+    color: rgb(var(--fg-2));
+  }
+  .mp-view[data-hue]:not([data-hue='neutral']) .mp-view-count {
+    color: color-mix(in oklab, rgb(var(--mp-hue)) 80%, white);
+    background-color: rgb(var(--mp-hue) / 0.14);
+  }
+  /* Выбранная вкладка — рамка её цвета. */
+  .mp-view[data-hue]:not([data-hue='neutral'])[aria-checked='true'] {
+    border-color: rgb(var(--mp-hue) / 0.45);
+    background-color: rgb(var(--mp-hue) / 0.1);
   }
   .mp-edit-row .row-number {
     justify-content: center;
@@ -231,7 +820,7 @@
   /* ── Сверка строки ─────────────────────────────────────────────── */
   .mp-detail {
     display: flex;
-    width: 380px;
+    width: 340px;
     flex: none;
     flex-direction: column;
     border-left: 1px solid var(--line-subtle);
@@ -261,6 +850,11 @@
     text-transform: uppercase;
     color: rgb(var(--fg-3));
   }
+  /* Подпись блока — цветом того, что в нём: оригинал — синий, «Было» — красный, «Стало» —
+   * зелёный, прежний перевод — янтарь, перевод мода — бирюзовый, что не так — красный. */
+  .mp-block-label[data-hue] {
+    color: color-mix(in oklab, rgb(var(--mp-hue)) 72%, white);
+  }
   .mp-block-text {
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
@@ -271,5 +865,267 @@
   }
   .mp-block-text[data-dim] {
     color: rgb(var(--fg-2));
+  }
+  /* «В меню настроек»: пункт меню целиком, как его покажет меню. Поле без перевода — тусклым
+   * оригиналом, поле выбранной строки — в рамке цвета меню. */
+  .mp-menu-path {
+    margin: -2px 0 8px;
+    overflow: hidden;
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    color: rgb(var(--fg-3));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Поле без кода перевода в файле меню мода: строка под карточкой и просьба к автору. */
+  .mp-menu-note {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    margin-top: 8px;
+  }
+  .mp-menu-note-text {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    color: rgb(var(--fg-3));
+  }
+  .mp-menu-note > .list-note-action {
+    margin-left: 10px;
+  }
+  .mp-menu-card {
+    display: grid;
+    gap: 6px;
+    padding: 10px 11px;
+    border-radius: 9px;
+    background-color: rgb(0 0 0 / 0.28);
+  }
+  .mp-menu-card [data-field] {
+    margin: -2px -5px;
+    padding: 2px 5px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: box-shadow var(--dur-fast) var(--ease-standard);
+  }
+  .mp-menu-card [data-original] {
+    color: rgb(var(--fg-3));
+    font-style: italic;
+  }
+  .mp-menu-card [data-current] {
+    background-color: rgb(var(--menu) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--menu) / 0.45);
+  }
+  .mp-menu-name {
+    display: block;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: 600;
+    color: rgb(var(--fg));
+  }
+  .mp-menu-text {
+    display: block;
+    font-size: var(--text-label);
+    line-height: 1.45;
+    color: rgb(var(--fg-2));
+  }
+  /* Подсказка — как всплывающая подсказка меню: мелко, на своей плашке. */
+  .mp-menu-card .mp-menu-tip {
+    display: block;
+    margin: 2px 0 0;
+    padding: 4px 8px;
+    font-size: var(--text-caption);
+    line-height: 1.45;
+    color: rgb(var(--fg-2));
+    background-color: rgb(255 255 255 / 0.05);
+  }
+  .mp-menu-card .mp-menu-tip[data-current] {
+    background-color: rgb(var(--menu) / 0.1);
+  }
+  .mp-menu-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .mp-menu-card .mp-menu-choice,
+  .mp-menu-card .mp-menu-button {
+    display: inline-block;
+    margin: 0;
+    padding: 2px 9px;
+    border-radius: 7px;
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    color: rgb(var(--fg-2));
+    background-color: rgb(255 255 255 / 0.06);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .mp-menu-card .mp-menu-choice[data-current],
+  .mp-menu-card .mp-menu-button[data-current] {
+    background-color: rgb(var(--menu) / 0.14);
+    box-shadow: inset 0 0 0 1px rgb(var(--menu) / 0.5);
+  }
+  .mp-menu-confirm {
+    display: grid;
+    gap: 5px;
+    margin-top: 4px;
+    padding: 8px 9px;
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+  }
+  .mp-menu-confirm-label {
+    font-size: var(--text-overline);
+    font-weight: 600;
+    letter-spacing: var(--text-overline--letter-spacing);
+    text-transform: uppercase;
+    color: rgb(var(--fg-4));
+  }
+  .mp-menu-confirm .mp-menu-button {
+    justify-self: start;
+  }
+  /* Ветка «Меню модов» в колонке модов: значок в цвете меню. */
+  .mp-menu-icon {
+    flex: none;
+    color: rgb(var(--menu));
+  }
+  /* Замечания к переводу мода — пунктами с точкой, тоном предупреждения. */
+  .mp-block-issues {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: var(--text-caption);
+    line-height: 1.45;
+    color: color-mix(in oklab, rgb(var(--warning)) 75%, white);
+  }
+  .mp-block-issues > li {
+    position: relative;
+    padding-left: 12px;
+  }
+  .mp-block-issues > li::before {
+    content: '';
+    position: absolute;
+    top: 0.6em;
+    left: 2px;
+    width: 4px;
+    height: 4px;
+    border-radius: 9999px;
+    background-color: currentColor;
+  }
+  /* Шапка: состояние цветом точки строки, мод, плашки «Ключ» и «Меняет текст игры». */
+  /* Шапка темнее колонки: состояние строки — заголовок панели, а не ещё один блок. */
+  .mp-detail-head {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 14px 12px 12px 16px;
+    border-bottom: 1px solid var(--line-subtle);
+    background-color: rgb(0 0 0 / 0.32);
+  }
+  /* Черта во всю ширину колонки над словарём: под ней — справочник, над ней — сама строка. */
+  .mp-detail-dictionary {
+    position: relative;
+    margin-top: 28px;
+  }
+  .mp-detail-dictionary::before {
+    content: '';
+    position: absolute;
+    top: -15px;
+    right: -17px;
+    left: -17px;
+    height: 1px;
+    background-color: var(--line-subtle);
+  }
+  .mp-detail-state {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding-left: 3px;
+    font-size: var(--text-label);
+    font-weight: 600;
+    color: color-mix(in oklab, rgb(var(--mp-hue)) 62%, white);
+  }
+  .mp-detail-state .mp-chip-dot {
+    width: 8px;
+    height: 8px;
+    box-shadow: 0 0 0 3px rgb(var(--mp-hue) / 0.18);
+  }
+  .mp-detail-origin {
+    margin-top: 2px;
+    padding-left: 19px;
+    overflow: hidden;
+    font-size: var(--text-caption);
+    font-weight: 500;
+    color: rgb(var(--fg-3));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Мод — заголовок панели: первым, крупнее и ярче состояния под ним. */
+  .mp-detail-mod {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--text-body);
+    line-height: 1.3;
+    font-weight: 600;
+    color: rgb(var(--fg));
+  }
+  .mp-detail-tag {
+    display: inline-flex;
+    height: 26px;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 9px;
+    border: 1px solid rgb(var(--info) / 0.28);
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: color-mix(in oklab, rgb(var(--info)) 70%, white);
+    background-color: rgb(var(--info) / 0.1);
+  }
+  /* Что со строкой — выноской цвета её состояния. */
+  .mp-detail-note {
+    padding: 9px 12px;
+    border-left: 2px solid rgb(var(--mp-hue) / 0.8);
+    border-radius: 0 10px 10px 0;
+    font-size: var(--text-label);
+    line-height: 1.5;
+    color: rgb(var(--fg-2));
+    background-color: rgb(var(--mp-hue) / 0.08);
+  }
+  /* «Что сделать» — кнопки во всю ширину, одна под другой. */
+  .mp-detail-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 2px;
+  }
+  .mp-detail-actions > .mp-block-label {
+    margin-bottom: 0;
+    padding-inline: 2px;
+  }
+  .mp-detail-actions .btn {
+    max-width: 100%;
+  }
+
+  /* ── Жидкое стекло: колонки по бокам и панель фильтров матовые, как пластины ─ */
+  :where([data-theme='glass']) :is(.mp-side, .mp-detail) {
+    background-color: rgb(var(--glass) / 0.45);
+    -webkit-backdrop-filter: blur(var(--frost-blur));
+    backdrop-filter: blur(var(--frost-blur));
+    border-color: rgb(255 255 255 / 0.07);
+  }
+  :where([data-theme='glass']) .mp-toolbar {
+    background-color: rgb(var(--glass) / var(--frost-fill));
+    -webkit-backdrop-filter: blur(var(--frost-blur));
+    backdrop-filter: blur(var(--frost-blur));
+    border-color: rgb(255 255 255 / 0.08);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--glint));
   }
 }

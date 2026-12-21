@@ -156,6 +156,9 @@ interface Pending {
   masked: MaskedText;
   keys: string[];
   terms: readonly EngineTerm[];
+  /** Прежний перевод строки — опора для модели (без тегов игры); нет — 
+ull. */
+  reference: EngineTerm | null;
   /** Термины, без которых перевод не принимается сразу: слово из тега игры и свои термины. */
   required: readonly EngineTerm[];
   /** Похожая строка раньше в задаче: эта ждёт её перевода (память переводов). */
@@ -183,6 +186,25 @@ function hasTerm(text: string, target: string): boolean {
 
 /** Примеров из памяти на строку: больше подсказка вытеснит сам текст. */
 const EXAMPLES = 2;
+
+/**
+ * Прежний перевод — подсказкой модели: без тегов игры (метки модель ставит по тексту строки,
+ * а у прежнего перевода они могли потеряться), переносы и плейсхолдеры как есть. Перевод без
+ * букв или повторяющий оригинал — не опора.
+ */
+function referenceFor(reference: TranslationUnit['reference'], source: string): EngineTerm | null {
+  if (reference === undefined) return null;
+  const bare = (text: string) =>
+    text
+      .split(/<br\s*\/?>/i)
+      .map((part) => part.replace(/<\/?[A-Za-z][^<>]*>/g, ''))
+      .join('<br>')
+      .replace(/[ \t]+/g, ' ')
+      .trim();
+  const translation = bare(reference.translation);
+  if (!LETTER.test(translation) || plain(translation) === plain(source)) return null;
+  return { source: bare(reference.source), target: translation };
+}
 
 export async function runTranslationJob(
   job: TranslationJob,
@@ -212,12 +234,20 @@ export async function runTranslationJob(
   }
   const fromProject = memory.size;
 
-  // Одинаковый текст — один запрос; результат расходится по всем ключам.
-  const byText = new Map<string, string[]>();
+  // Одинаковый текст — один запрос; результат расходится по всем ключам. С разными прежними
+  // переводами — разные запросы: у каждого своя опора.
+  const byText = new Map<
+    string,
+    { text: string; reference: TranslationUnit['reference']; keys: string[] }
+  >();
   for (const unit of job.units) {
-    const keys = byText.get(unit.text);
-    if (keys === undefined) byText.set(unit.text, [unit.key]);
-    else keys.push(unit.key);
+    const id = [unit.text, unit.reference?.source ?? '', unit.reference?.translation ?? ''].join(
+      '\u0000',
+    );
+    const group = byText.get(id);
+    if (group === undefined) {
+      byText.set(id, { text: unit.text, reference: unit.reference, keys: [unit.key] });
+    } else group.keys.push(unit.key);
   }
 
   const total = job.units.length;
@@ -291,7 +321,7 @@ export async function runTranslationJob(
   let fromMemory = 0;
   // Похожие строки в задаче: какая раньше похожа на эту (только для движков с примерами).
   const similar = createSimilarityIndex<string>();
-  for (const [source, keys] of byText) {
+  for (const { text: source, reference, keys } of byText.values()) {
     const masked = profile.grammar.mask(source);
     if (!masked.hasText) {
       for (const key of keys) copied.translated.push({ key, text: source });
@@ -302,7 +332,7 @@ export async function runTranslationJob(
       remembered === null
         ? null
         : finish(
-            { id: '', source, masked, keys, terms: [], required: [], after: null },
+            { id: '', source, masked, keys, terms: [], reference: null, required: [], after: null },
             remembered,
           );
     if (outcome?.ok === true) {
@@ -332,7 +362,16 @@ export async function runTranslationJob(
       }
       for (const part of new Set(parts)) if (part.length >= 16) similar.add(part, id);
     }
-    pending.push({ id, source, masked, keys, terms, required, after });
+    pending.push({
+      id,
+      source,
+      masked,
+      keys,
+      terms,
+      reference: referenceFor(reference, source),
+      required,
+      after,
+    });
   }
   progress(true);
   emit(copied);
@@ -372,11 +411,15 @@ export async function runTranslationJob(
               .map(({ source, target }) => ({ source, target }))
           : [];
       sentExamples.set(item.id, examples);
+      // Прежний перевод — опора на всех заходах, кроме последнего: если модель держится за
+      // него и теряет метки, последний заход — с чистого листа.
+      const lastTry = contentRetries > 0 && contentAttempt >= contentRetries;
       return {
         id: item.id,
         text: item.masked.text,
         ...(item.terms.length > 0 ? { terms: item.terms } : {}),
         ...(examples.length > 0 ? { examples } : {}),
+        ...(item.reference !== null && !lastTry ? { reference: item.reference } : {}),
       };
     });
     for (let attempt = 1; ; attempt += 1) {

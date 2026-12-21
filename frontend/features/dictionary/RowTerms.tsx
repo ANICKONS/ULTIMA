@@ -23,6 +23,8 @@ export function RowTerms(props: {
   text: string | null;
   /** Вставить перевод термина в поле строки; нет — только правка. */
   onInsert?: (target: string) => void;
+  /** Сколько терминов нашлось в строке (карточка строки сборки раскрывает словарь, если есть). */
+  onCount?: (count: number) => void;
 }) {
   const t = useT();
   const tab = t.editor.dictionaryTab;
@@ -33,6 +35,10 @@ export function RowTerms(props: {
   /** Правка: английский термина; `''` — новый термин. */
   const [editing, setEditing] = useState<string | null>(null);
   const terms = found !== null && found.text === text ? found.terms : null;
+  const { onCount } = props;
+  useEffect(() => {
+    if (terms !== null) onCount?.(terms.length);
+  }, [terms, onCount]);
 
   useEffect(() => {
     void refreshDictionary(gameId, language).catch(() => undefined);

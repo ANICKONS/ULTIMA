@@ -93,9 +93,10 @@ export function systemPrompt(
   const to = languageName(target);
   const terms = items.some((item) => (item.terms?.length ?? 0) > 0);
   const examples = items.some((item) => (item.examples?.length ?? 0) > 0);
+  const references = items.some((item) => item.reference !== undefined);
   return [
     localizerIntro(source, target),
-    `Input: JSON {"items":[{"id","text"${terms ? ',"terms"?' : ''}${examples ? ',"examples"?' : ''}}]}. Output: JSON {"items":[{"id","text"}]} — exactly one item per input id, "text" is the translation.`,
+    `Input: JSON {"items":[{"id","text"${terms ? ',"terms"?' : ''}${examples ? ',"examples"?' : ''}${references ? ',"reference"?' : ''}}]}. Output: JSON {"items":[{"id","text"}]} — exactly one item per input id, "text" is the translation.`,
     'Rules:',
     ...markupRules(items.map((item) => item.text)),
     ...(terms
@@ -106,6 +107,11 @@ export function systemPrompt(
     ...(examples
       ? [
           '- "examples" are similar sentences already translated: reuse their terms and style, but translate the meaning of "text" itself. Where it differs from an example (another creature, name, number or action), follow "text"; never copy an example translation.',
+        ]
+      : []),
+    ...(references
+      ? [
+          `- "reference" is an earlier ${to} translation of this item ("translation" was made for "source", an earlier version of "text"); it may be outdated or have lost its markup. Keep its wording, terms and style where they still match "text", translate what changed, and place every mark exactly as in "text".`,
         ]
       : []),
     '- Translate every item on its own; output only the JSON: no notes, quotes or the original text.',
@@ -132,6 +138,11 @@ function userMessage(items: readonly EngineItem[]): string {
               source: example.source,
               translation: example.target,
             })),
+          }),
+      ...(item.reference === undefined
+        ? {}
+        : {
+            reference: { source: item.reference.source, translation: item.reference.target },
           }),
     })),
   });

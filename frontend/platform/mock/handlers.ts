@@ -21,7 +21,12 @@ import {
 } from '@shared/settings';
 import { countTranslated, isTechnical, type ProjectSummary } from '@shared/projects';
 import type { UpdateStatus } from '@shared/updates';
-import type { ModpackStatus, ModpackSummary } from '@shared/modpacks';
+import {
+  MODPACK_FIX_ENGINE,
+  type ModpackRow,
+  type ModpackStatus,
+  type ModpackSummary,
+} from '@shared/modpacks';
 import {
   BIG_PROJECT,
   MOCK_GAMES,
@@ -32,6 +37,7 @@ import {
   SAMPLE_MOD_STRINGS,
   createMockDocument,
   initialTools,
+  mockMenuRequests,
   type MockDocument,
 } from './fixtures';
 import {
@@ -39,8 +45,10 @@ import {
   mockPackReport,
   inMockScope,
   decideMockRows,
+  mockRepairable,
   mockChanges,
   mockSelection,
+  mockModpackMenuRequests,
   mockMods,
   mockProgress,
   mockRows,
@@ -494,6 +502,9 @@ export function createHandlers(deps: MockDeps): Handlers {
     }
   };
   const modpackPause = new Map<string, boolean>();
+  /** Строки каждого решения по сверке: «Вернуть» после «Оставить все». */
+  const modpackBatches = new Map<number, Set<string>>();
+  let lastModpackBatch = 0;
   const setGamePath = (gameId: GameId, path: string | null, source: 'auto' | 'manual' | null) => {
     updateSettings({ games: { [gameId]: { gamePath: path, gamePathSource: source } } });
     return status(gameId);
@@ -658,16 +669,32 @@ export function createHandlers(deps: MockDeps): Handlers {
     'modpacks:decide': ({ modpackId, decision, target }) => {
       const project = modpackProjects.find((item) => item.id === modpackId);
       if (project === undefined) throw new MockError('NOT_FOUND', 'Modpack project not found');
+      if ((decision === 'unreview') !== 'batch' in target) {
+        throw new MockError('VALIDATION', 'Unreview applies to a decision batch only');
+      }
       const pack = packOf(modpackId);
       const rows =
         'keys' in target
           ? pack.rows.filter((row) => target.keys.includes(row.key))
-          : mockSelection(pack, target);
+          : 'batch' in target
+            ? pack.rows.filter((row) => modpackBatches.get(target.batch)?.has(row.key) === true)
+            : mockSelection(pack, target);
       const changed = decideMockRows(rows, decision);
+      let batch: number | null = null;
+      if (changed.length > 0) {
+        batch = Math.max(Date.now(), lastModpackBatch + 1);
+        lastModpackBatch = batch;
+        modpackBatches.set(batch, new Set(changed));
+      }
       project.progress = mockProgress(pack);
-      return { changed, project: structuredClone(project) };
+      const drafts =
+        decision === 'fix'
+          ? rows.filter((row) => changed.includes(row.key) && row.engine === MODPACK_FIX_ENGINE)
+              .length
+          : 0;
+      return { changed: changed.length, drafts, batch, project: structuredClone(project) };
     },
-    'modpacks:translate': async ({ gameId, modpackId, jobId, scope }) => {
+    'modpacks:translate': async ({ gameId, modpackId, jobId, scope, noHandle, redo, repair }) => {
       const project = modpackProjects.find((item) => item.id === modpackId);
       if (project === undefined) throw new MockError('NOT_FOUND', 'Modpack project not found');
       const pack = packOf(modpackId);
@@ -676,14 +703,27 @@ export function createHandlers(deps: MockDeps): Handlers {
           reason: 'developer',
         });
       }
-      const queue = pack.rows.filter(
-        (row) =>
-          inMockScope(pack, row, scope) &&
-          (row.state === 'todo' ||
-            row.state === 'changed' ||
-            row.state === 'stale' ||
-            row.state === 'failed'),
-      );
+      // Заново — черновики ИИ и неудачи, как у backend.
+      const isDraft = (row: ModpackRow) =>
+        (row.state === 'translated' && row.origin === 'ai') || row.state === 'failed';
+      // Исправить с ИИ — ошибки «Проверки» и изменившийся оригинал, как у backend.
+      const target = repair ?? redo;
+      const queue =
+        target === undefined
+          ? pack.rows.filter(
+              (row) =>
+                inMockScope(pack, row, scope) &&
+                // Строки меню без кода перевода — только если попросили, как у backend.
+                (noHandle === true || row.menu?.noHandle !== true) &&
+                (row.state === 'todo' ||
+                  row.state === 'changed' ||
+                  row.state === 'stale' ||
+                  row.state === 'failed'),
+            )
+          : ('keys' in target
+              ? pack.rows.filter((row) => target.keys.includes(row.key))
+              : mockSelection(pack, target)
+            ).filter(repair === undefined ? isDraft : mockRepairable);
       const controller = new AbortController();
       operations.set(jobId, controller);
       const startedAt = new Date().toISOString();
@@ -698,8 +738,10 @@ export function createHandlers(deps: MockDeps): Handlers {
           if (!paused) {
             for (const row of queue.slice(done, done + step)) {
               const fail = row.text.length % 37 === 0;
-              translateMockRow(row, fail);
               if (fail) failed += 1;
+              // Заново не вышло — черновик остаётся, как у backend.
+              if (!(fail && target !== undefined))
+                translateMockRow(row, fail, repair !== undefined);
             }
             done = Math.min(total, done + step);
           }
@@ -793,6 +835,7 @@ export function createHandlers(deps: MockDeps): Handlers {
           origin: null,
           engine: null,
           issues: [],
+          fixed: null,
         });
       } else {
         // Разметка как в оригинале? Грубая проверка превью: те же теги по счёту.
@@ -800,6 +843,7 @@ export function createHandlers(deps: MockDeps): Handlers {
         Object.assign(row, {
           state: 'translated',
           translation: value,
+          fixed: null,
           origin: 'manual',
           engine: null,
           previous: null,
@@ -891,6 +935,8 @@ export function createHandlers(deps: MockDeps): Handlers {
       };
     },
     'modpacks:revealOutput': () => ({}),
+    'modpacks:menuRequests': () => ({ requests: mockModpackMenuRequests() }),
+    'modpacks:saveMenuFile': () => ({ path: 'C:\\Users\\Mock\\Documents\\MCM_blueprint.json' }),
     'modpacks:pause': ({ modpackId }) => {
       modpackPause.set(modpackId, true);
       return {};
@@ -1510,6 +1556,8 @@ export function createHandlers(deps: MockDeps): Handlers {
       return { fileName: 'translation.xml', strings: [...strings, { key: 'hUnknown', text: 'x' }] };
     },
 
+    'projects:menuRequests': ({ projectId }) => ({ requests: mockMenuRequests(projectId) }),
+    'projects:saveMenuFile': () => ({ path: 'C:\\Users\\Mock\\Documents\\MCM_blueprint.json' }),
     'projects:revealSource': () => ({}),
 
     'projects:delete': ({ gameId, projectId }) => {

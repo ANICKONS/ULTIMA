@@ -271,6 +271,20 @@
     background-color: rgb(var(--ai) / 0.8);
     transition: width 400ms var(--ease-standard);
   }
+  /* Подготовка (задача собирается, модель загружается): полоска бежит, а не стоит на нуле. */
+  .ai-run[data-preparing] .ai-run-bar {
+    width: 34%;
+    transition: none;
+    animation: ai-run-prepare 1.5s var(--ease-standard) infinite;
+  }
+  @keyframes ai-run-prepare {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
   /* Линии по бокам «Авто-перевода»: тают к краям, ярче у кнопки, с оттенком ИИ. */
   .ai-line {
     height: 1px;
@@ -580,6 +594,54 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: rgb(var(--fg));
+  }
+  /* Строки меню без кода перевода: переводить ли и их. Под чертой, подпись тусклая, включили —
+   * янтарная (пак не будет виден в списке модов игры). */
+  .atp-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid var(--line-subtle);
+  }
+  .atp-option-hint {
+    line-height: 1.35;
+    color: rgb(var(--fg-3));
+  }
+  .atp-option[data-on] .atp-option-hint {
+    color: rgb(var(--warning));
+  }
+  /* Исправление («Исправить с ИИ» сборки): что сделает ИИ — пунктами с галочкой цвета ИИ, кнопка
+   * пульсирует тем же цветом. */
+  .atp-points {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: var(--text-caption);
+    line-height: 1.4;
+    color: rgb(var(--fg-2));
+  }
+  .atp-points > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .atp-points > li > svg {
+    margin-top: 2px;
+    color: color-mix(in oklab, rgb(var(--ai)) 75%, white);
+  }
+  .atp-group-translate[data-mode='repair'] .atp-start.btn:not(:disabled) {
+    animation-name: atp-pulse-ai;
+  }
+  @keyframes atp-pulse-ai {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(var(--ai) / 0);
+    }
+    50% {
+      box-shadow: 0 0 22px -4px rgb(var(--ai) / 0.5);
+    }
   }
   /* Ссылка-кнопка в панели («Сменить модель»). */
   .atp-link {
@@ -1045,7 +1107,198 @@
     background-color: rgb(var(--ai) / 0.12);
   }
 
-  /* ── Таблица строк ─────────────────────────────────────────────── */
+  /* Мод с меню настроек (MCM): части списка и фильтры — одной пластиной. Сверху — части,
+   * заметнее фильтров (крупнее, выбранная — в рамке; меню — в его цвете), под чертой — фильтры
+   * выбранной части без своей рамки. */
+  .list-toolbar {
+    padding: 4px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 12px;
+    background-color: rgb(var(--surface-1));
+  }
+  .list-parts {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+  }
+  /* Строки меню без кода перевода: тихая строка справа от частей; переведена хоть одна —
+   * янтарная (пак не будет виден в списке модов игры). */
+  .list-note {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    padding-left: 8px;
+    font-size: var(--text-caption);
+    font-weight: 500;
+    white-space: nowrap;
+    color: rgb(var(--fg-3));
+    cursor: default;
+  }
+  .list-note > svg {
+    flex: none;
+  }
+  .list-note[data-tone='warning'] {
+    color: rgb(var(--warning));
+  }
+  .list-note-action {
+    flex: none;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 7px;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    white-space: nowrap;
+    color: rgb(var(--fg-2));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard);
+  }
+  .list-note-action:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(255 255 255 / 0.07);
+  }
+  .list-note-action:focus-visible {
+    outline: 2px solid var(--line-focus);
+    outline-offset: 1px;
+  }
+  .list-part {
+    display: inline-flex;
+    height: 34px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    font-size: var(--text-body);
+    font-weight: 600;
+    white-space: nowrap;
+    color: rgb(var(--fg-3));
+    transition:
+      color var(--dur-fast) var(--ease-standard),
+      background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+  .list-part:hover {
+    color: rgb(var(--fg));
+    background-color: rgb(255 255 255 / 0.04);
+  }
+  .list-part[aria-selected='true'] {
+    color: rgb(var(--fg));
+    background-color: rgb(var(--surface-3));
+    border-color: var(--line);
+  }
+  .list-part[data-tone='menu'][aria-selected='true'] {
+    color: color-mix(in oklab, rgb(var(--menu)) 45%, white);
+    background-color: rgb(var(--menu) / 0.14);
+    border-color: rgb(var(--menu) / 0.45);
+  }
+  .list-part-count {
+    padding: 1px 7px;
+    border-radius: 6px;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: rgb(var(--fg-3));
+    background-color: rgb(255 255 255 / 0.06);
+  }
+  .list-part[aria-selected='true'] .list-part-count {
+    color: rgb(var(--fg-2));
+    background-color: rgb(255 255 255 / 0.1);
+  }
+  .list-part[data-tone='menu'][aria-selected='true'] .list-part-count {
+    color: rgb(var(--menu));
+    background-color: rgb(var(--menu) / 0.16);
+  }
+  .list-toolbar > .filter-bar {
+    margin-top: 4px;
+    padding: 5px 1px 1px;
+    border: 0;
+    border-top: 1px solid var(--line-subtle);
+    border-radius: 0;
+    background-color: transparent;
+  }
+  /* Значок меню настроек мода (MCM) — в цвете меню: вкладка «Меню настроек», разделители. */
+  .menu-icon {
+    flex: none;
+    color: rgb(var(--menu));
+  } /* Меню настроек: над первой строкой вкладки или раздела — её путь в меню. */
+  .menu-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 4px 6px;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    color: rgb(var(--fg-2));
+  }
+  .menu-group svg {
+    flex: none;
+    color: rgb(var(--menu));
+  }
+  .menu-group::after {
+    content: '';
+    height: 1px;
+    min-width: 24px;
+    flex: 1;
+    background-color: var(--line-subtle);
+  }
+  /* Что это за поле меню — над оригиналом, мелко и в цвете меню. */
+  .row-menu-role {
+    display: block;
+    overflow: hidden;
+    margin-bottom: 2px;
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    font-weight: 500;
+    color: color-mix(in oklab, rgb(var(--menu)) 65%, rgb(var(--fg-2)));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: none;
+  }
+  /* Поле без кода перевода в файле меню мода: значок перед подписью, у переведённой строки —
+   * янтарный. */
+  .row-menu-line {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 2px;
+  }
+  .row-menu-line > .row-menu-role {
+    min-width: 0;
+    margin-bottom: 0;
+  }
+  .row-menu-flag {
+    flex: none;
+    color: rgb(var(--fg-3));
+  }
+  .row-menu-flag[data-on] {
+    color: rgb(var(--warning));
+  }
+  /* «Попросить автора мода»: письмо как есть, моноширинным, с прокруткой. */
+  .menu-letter {
+    max-height: min(340px, 42vh);
+    overflow: auto;
+    padding: 12px 14px;
+    border: 1px solid var(--line-subtle);
+    border-radius: 10px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: var(--text-caption);
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: rgb(var(--fg-2));
+    background-color: rgb(0 0 0 / 0.24);
+    user-select: text;
+  }
+  .menu-author-mods {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  } /* ── Таблица строк ─────────────────────────────────────────────── */
   .table-head,
   .editor-row {
     display: grid;
@@ -1427,11 +1680,14 @@
   :where([data-theme='glass']) .editor-root {
     background-color: transparent;
   }
+  /* Шапка почти чёрная, как заголовок окна: вместе — одна тёмная полоса над рабочей областью.
+   * Раньше полупрозрачная, она сливалась с колонками и пластинами под ней (замечание
+   * владельца). */
   :where([data-theme='glass']) .editor-topbar {
-    background-color: rgb(var(--glass-strong) / 0.5);
-    -webkit-backdrop-filter: blur(4px) saturate(1.15);
-    backdrop-filter: blur(4px) saturate(1.15);
-    border-bottom-color: rgb(255 255 255 / 0.08);
+    background-color: rgb(5 5 7 / 0.9);
+    -webkit-backdrop-filter: blur(12px) saturate(1.15);
+    backdrop-filter: blur(12px) saturate(1.15);
+    border-bottom-color: rgb(255 255 255 / 0.09);
   }
   :where([data-theme='glass']) :is(.editor-rail, .editor-panel) {
     background-color: rgb(var(--glass) / 0.3);

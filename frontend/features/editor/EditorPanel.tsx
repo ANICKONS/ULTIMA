@@ -18,7 +18,7 @@ import {
   Type,
   UserRound,
 } from 'lucide-react';
-import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { GameFeatures } from '@shared/games';
 import type { ProjectDocument, ProjectMeta } from '@shared/projects';
 import { toast } from '../../app/toasts';
@@ -31,7 +31,7 @@ import { useT } from '../../locales/i18n';
 import { CustomTab } from './CustomTab';
 import { DictionaryTab } from './DictionaryTab';
 import type { EditorStore } from './editor-store';
-import { issueDetails, type IssueDetail } from './markup';
+import { IssueLines } from './IssueLines';
 import { lessonAnchor } from '../lessons/anchors';
 
 export type PanelTab = 'mod' | 'custom' | 'dictionary' | 'checks';
@@ -361,58 +361,6 @@ function ChecksTab(props: { store: EditorStore; onFocusRow: (key: string) => voi
     );
   }
   const checks = t.editor.checks;
-  /** Элементы разметки — в цвете их подсветки в строках, через запятую. */
-  const tokens = (kind: 'placeholder' | 'lstag' | 'break' | 'tag', items: readonly string[]) =>
-    items.map((item, index) => (
-      <Fragment key={`${item}-${index}`}>
-        {index > 0 && ', '}
-        <span className={`tok-${kind} check-token`}>{kind === 'lstag' ? `«${item}»` : item}</span>
-      </Fragment>
-    ));
-  const lines = (detail: IssueDetail): ReactNode[] => {
-    if (detail.code === 'breaks') {
-      return [`${checks.inTranslation} ${checks.count(detail.actual, detail.expected)}`];
-    }
-    const kind =
-      detail.code === 'placeholders' ? 'placeholder' : detail.code === 'lstag' ? 'lstag' : 'tag';
-    const result: ReactNode[] = [];
-    if (detail.missing.length > 0) {
-      result.push(
-        <>
-          {checks.missingPrefix} {tokens(kind, detail.missing)}
-        </>,
-      );
-    }
-    if (detail.extra.length > 0) {
-      result.push(
-        detail.code === 'lstag' ? (
-          <>
-            {checks.lstagExtraPrefix} {tokens(kind, detail.extra)} {checks.lstagExtraNote}
-          </>
-        ) : (
-          <>
-            {checks.extraPrefix} {tokens(kind, detail.extra)}
-          </>
-        ),
-      );
-    }
-    if (detail.code === 'lstag' && detail.empty.length > 0) {
-      result.push(
-        <>
-          {checks.emptyPrefix} {tokens(kind, detail.empty)} {checks.emptyNote}
-        </>,
-      );
-    }
-    if (detail.code === 'lstag' && detail.closing !== null) {
-      result.push(
-        <>
-          {checks.closingPrefix} <span className="tok-lstag check-token">{'</LSTag>'}</span>:{' '}
-          {checks.count(detail.closing.actual, detail.closing.expected)}
-        </>,
-      );
-    }
-    return result;
-  };
   return (
     <ul className="space-y-2.5">
       {keys.slice(0, MAX_ISSUES_SHOWN).map((key) => {
@@ -443,21 +391,7 @@ function ChecksTab(props: { store: EditorStore; onFocusRow: (key: string) => voi
                     </span>
                   </span>
                 )}
-                {issueDetails(row.original, row.text).map((detail) => (
-                  <span key={detail.code} className="check-line">
-                    <span className="check-code" data-kind={detail.code}>
-                      {checks.codes[detail.code]}
-                    </span>
-                    <span className="min-w-0 text-label text-fg-2">
-                      {lines(detail).map((line, index) => (
-                        <Fragment key={index}>
-                          {index > 0 && '; '}
-                          {line}
-                        </Fragment>
-                      ))}
-                    </span>
-                  </span>
-                ))}
+                <IssueLines original={row.original} translation={row.text} />
               </span>
             </button>
           </li>

@@ -15,6 +15,7 @@ import { AppError } from '../../core/errors';
 import { profileDir, readModList, readMo2Instance, type Mo2Instance } from '../shared/mo2';
 import { assertMo2Idle, installMo2Mod } from '../shared/mo2-install';
 import { GAME_PROCESSES } from './install';
+import { bg3MenuRequests } from './modpack/menu';
 import { packBg3Modpack } from './modpack/pack';
 import { readPakFolder } from './modpack/folder';
 import { scanBg3Modpack } from './modpack/scan';
@@ -88,6 +89,7 @@ export const bg3Modpacks: ModpackSource = {
   readFolder: readPakFolder,
   scan: scanBg3Modpack,
   pack: packBg3Modpack,
+  menuRequests: bg3MenuRequests,
   defaultPack(name, language, uuid) {
     const packName = withLanguageSuffix(name, language);
     return { name: packName, folder: toLarianFolder(packName, uuid) };

@@ -1,6 +1,7 @@
 // Проекты перевода. Запись проекта — schema 4 (`workspace\<GAME>\<id>.json`); записи 1.x
 // (schema 3) читаются и переводятся в schema 4 при первом сохранении, с бэкапом.
 import { z } from 'zod';
+import { MenuPlaceSchema } from './mod-menu';
 import { GameIdSchema } from './games';
 
 export const PROJECT_SCHEMA_VERSION = 4;
@@ -105,6 +106,11 @@ export const PackReportSchema = z.strictObject({
   stale: z.number().int().nonnegative(),
   /** Строк, из которых пришлось убрать недопустимые в XML символы. */
   sanitized: z.number().int().nonnegative(),
+  /**
+   * В пак лёг свой файл меню мода (BG3: `MCM_blueprint.json`) — переведены строки меню без
+   * хэндла: игра не покажет перевод в списке модов.
+   */
+  menuFile: z.boolean().optional(),
 });
 export type PackReport = z.infer<typeof PackReportSchema>;
 
@@ -148,6 +154,7 @@ export const InstallResultSchema = PackResultSchema.pick({
   strings: true,
   translated: true,
   sanitized: true,
+  menuFile: true,
   revision: true,
 }).extend({
   pakPath: z.string(),
@@ -168,6 +175,8 @@ export const SourceStringSchema = z.strictObject({
   key: z.string(),
   text: z.string(),
   kind: SourceStringKindSchema.optional(),
+  /** Строка меню настроек мода (BG3: MCM) и где она в меню; нет — текст мода. */
+  menu: MenuPlaceSchema.optional(),
 });
 
 /**

@@ -15,6 +15,7 @@ import { createDivine, type Divine } from '../divine';
 import { parseLocaBinary } from '../loca-binary';
 import { parseLocaXml } from '../loca-xml';
 import { parseMetaLsx } from '../meta-lsx';
+import { mcmHandle } from '../mcm';
 import type { Bg3ModpackData, ModpackSourceFile } from './collect';
 import { buildModpackPak } from './pack';
 import { scanPak } from './pak-scan';
@@ -53,6 +54,8 @@ async function walk(dir: string): Promise<string[]> {
 /** Divine в памяти: паки игры — готовые файлы, собранный пак — снимок папки сборки. */
 function fakeDivine(options: { tamper?: (path: string, data: Buffer) => Buffer } = {}) {
   const built = new Map<string, Map<string, Buffer>>();
+  /** Приоритет каждого собранного пака. */
+  const priorities = new Map<string, number>();
   const divine: Divine = {
     list(pak) {
       const files = built.get(pak);
@@ -67,7 +70,8 @@ function fakeDivine(options: { tamper?: (path: string, data: Buffer) => Buffer }
         await writeFile(target, data);
       }
     },
-    async create(source, pak) {
+    async create(source, pak, createOptions) {
+      priorities.set(pak, createOptions?.priority ?? 0);
       const files = new Map<string, Buffer>();
       for (const file of await walk(source)) {
         const path = relative(source, file).split(sep).join('/');
@@ -79,7 +83,7 @@ function fakeDivine(options: { tamper?: (path: string, data: Buffer) => Buffer }
     },
     convertLoca: () => Promise.reject(new Error('not expected')),
   };
-  return { divine, built };
+  return { divine, built, priorities };
 }
 
 async function game(): Promise<string> {
@@ -172,6 +176,101 @@ const entriesOf = (files: Map<string, Buffer>, path: string) => {
 };
 
 describe('пак перевода сборки', () => {
+  it('меню модов: своя локализация на мод, blueprint с хэндлами — только если они нужны, пак с наибольшим приоритетом', async () => {
+    const { divine, built, priorities } = fakeDivine();
+    const blueprintPath = 'Mods/Menu/MCM_blueprint.json';
+    const locaPath = 'Localization/Russian/ULTIMA_MCM_Menu.loca';
+    const text = JSON.stringify({
+      Settings: [
+        { Id: 'on', Name: 'Enable', Type: 'checkbox', Default: true },
+        { Id: 'tip', Name: 'Tip', Type: 'checkbox', Handles: { NameHandle: 'hTip' } },
+      ],
+    });
+    const generated = mcmHandle('Menu', 'setting:on.name');
+    const mcmUnit = (
+      key: string,
+      english: string,
+      native: ModpackUnit['native'] = null,
+    ): ModpackUnit => ({
+      key,
+      text: english,
+      hash: '',
+      version: '1',
+      mods: [0],
+      vanilla: false,
+      native,
+      official: null,
+    });
+    const units = [
+      mcmUnit(generated, 'Enable'),
+      mcmUnit('hTip', 'Tip', { text: 'Совет из мода', version: '1', mod: 1 }),
+      mcmUnit('hNone', 'None'),
+    ];
+    const data: Bg3ModpackData = {
+      sources: [],
+      index: index(),
+      mcm: [
+        {
+          mod: 0,
+          path: blueprintPath,
+          owner: 'Menu',
+          text,
+          keys: [generated, 'hTip', 'hNone'],
+          generated: [generated],
+          mirror: locaPath,
+          // Файл ULTIMA на том же пути (пак перевода мода): его записи переносятся.
+          nativeEntries: [['hOld', 'Старое', '1']],
+        },
+      ],
+    };
+    const latest = () => {
+      const files = [...built.values()].at(-1);
+      if (files === undefined) throw new Error('pak was not built');
+      return files;
+    };
+
+    const { report } = await pack(data, { [generated]: 'Включить' }, divine, units);
+    // Свой blueprint в паке: игра не покажет пак в списке модов — сборка об этом скажет.
+    expect(report).toMatchObject({ files: 1, translated: 1, native: 2, menuFiles: 1 });
+    // Приоритет пака — наибольший: иначе игра берёт blueprint мода (у него бывает 100).
+    expect([...priorities.values()].at(-1)).toBe(255);
+    expect([...latest().keys()].sort()).toEqual([
+      locaPath,
+      'Mods/DIQ_RU_1234abcd/ULTIMA/translation.json',
+      'Mods/DIQ_RU_1234abcd/meta.lsx',
+      blueprintPath,
+    ]);
+    expect(entriesOf(latest(), locaPath)).toEqual([
+      [generated, 'Включить'],
+      ['hTip', 'Совет из мода'],
+      ['hOld', 'Старое'],
+    ]);
+    expect(JSON.parse(latest().get(blueprintPath)?.toString('utf8') ?? '')).toEqual({
+      Settings: [
+        {
+          Id: 'on',
+          Name: 'Enable',
+          Type: 'checkbox',
+          Default: true,
+          Handles: { NameHandle: generated },
+        },
+        { Id: 'tip', Name: 'Tip', Type: 'checkbox', Handles: { NameHandle: 'hTip' } },
+      ],
+    });
+
+    // Переведена только строка с хэндлом мода — blueprint мода не перекрывается.
+    const own = await pack(data, { hTip: 'Совет' }, divine, units);
+    expect(own.report.menuFiles).toBe(0);
+    expect(latest().has(blueprintPath)).toBe(false);
+    expect(entriesOf(latest(), locaPath)).toEqual([
+      ['hTip', 'Совет'],
+      ['hOld', 'Старое'],
+    ]);
+
+    // Своего перевода нет — меню модов в пак не идёт.
+    await expect(pack(data, {}, divine, units)).rejects.toMatchObject({ code: 'NO_STRINGS' });
+  });
+
   it('наш перевод, иначе то, что игра показала бы без пака; zip с паком и info.json', async () => {
     const { divine, built } = fakeDivine();
     const data: Bg3ModpackData = {
@@ -188,9 +287,9 @@ describe('пак перевода сборки', () => {
         ]),
         // Ничего не переведено — файла нет: игра покажет то же, что и без пака.
         source('Mods/B/Localization/English/b.loca', [['hNone', 'Nothing']]),
-        // Перевод мода на том же пути: наш пак его перекрывает и переносит лишние записи.
+        // Корневой перевод мода на том же пути: наш пак его перекрывает и переносит лишние записи.
         source(
-          'Mods/C/Localization/English/c.xml',
+          'Localization/English/c.xml',
           [
             ['hKept', 'Mod text'],
             ['hNew', 'Other'],
@@ -239,28 +338,31 @@ describe('пак перевода сборки', () => {
       english: 1,
       overridden: 1,
       sanitized: 0,
+      menuFiles: 0,
     });
     expect(phases).toEqual(['vanilla', 'write', 'pack', 'verify', 'save']);
 
     const files = [...built.values()][0];
     if (files === undefined) throw new Error('pak was not built');
+    // Файл из папки мода — в папке пака сборки, с папкой мода в имени: в папках чужих модулей
+    // файлов нет, пак виден в списке модов игры.
     expect([...files.keys()].sort()).toEqual([
-      'Mods/A/Localization/Russian/a.loca',
-      'Mods/C/Localization/Russian/c.xml',
+      'Localization/Russian/c.xml',
+      'Mods/DIQ_RU_1234abcd/Localization/Russian/A_a.loca',
       'Mods/DIQ_RU_1234abcd/ULTIMA/translation.json',
       'Mods/DIQ_RU_1234abcd/meta.lsx',
     ]);
     expect(
       JSON.parse(files.get('Mods/DIQ_RU_1234abcd/ULTIMA/translation.json')?.toString('utf8') ?? ''),
     ).toEqual(PASSPORT);
-    expect(entriesOf(files, 'Mods/A/Localization/Russian/a.loca')).toEqual([
+    expect(entriesOf(files, 'Mods/DIQ_RU_1234abcd/Localization/Russian/A_a.loca')).toEqual([
       ['hOurs', 'Привет'],
       ['hGame', 'Огненный шар'],
       ['hDiff', 'Оригинал'],
       ['hOther', 'Из другого мода'],
       ['hEng', 'Untouched'],
     ]);
-    expect(entriesOf(files, 'Mods/C/Localization/Russian/c.xml')).toEqual([
+    expect(entriesOf(files, 'Localization/Russian/c.xml')).toEqual([
       ['hKept', 'Перевод мода'],
       ['hNew', 'Другое'],
       ['hExtra', 'Лишняя'],
@@ -314,12 +416,41 @@ describe('пак перевода сборки', () => {
     await pack(data, { hShared: 'Исправленный текст', hBase: 'Только база' }, divine, units);
     const files = [...built.values()][0];
     if (files === undefined) throw new Error('pak was not built');
-    expect(entriesOf(files, 'Mods/Base/Localization/Russian/base.loca')).toEqual([
+    expect(entriesOf(files, 'Mods/DIQ_RU_1234abcd/Localization/Russian/Base_base.loca')).toEqual([
       ['hShared', 'Исправленный текст'],
       ['hBase', 'Только база'],
     ]);
-    expect(entriesOf(files, 'Mods/Patch/Localization/Russian/patch.loca')).toEqual([
+    expect(entriesOf(files, 'Mods/DIQ_RU_1234abcd/Localization/Russian/Patch_patch.loca')).toEqual([
       ['hShared', 'Исправленный текст'],
+    ]);
+  });
+
+  it('перевод мода в папке мода наш файл не перекрывает: его записи не переносятся', async () => {
+    const { divine, built } = fakeDivine();
+    const data: Bg3ModpackData = {
+      sources: [
+        source(
+          'Mods/M/Localization/English/m.xml',
+          [
+            ['hKept', 'Mod text'],
+            ['hNew', 'Other'],
+          ],
+          [
+            ['hKept', 'Перевод мода'],
+            ['hExtra', 'Лишняя'],
+          ],
+        ),
+      ],
+      index: index(),
+    };
+    const { report } = await pack(data, { hNew: 'Другое' }, divine);
+    expect(report).toMatchObject({ files: 1, entries: 2, overridden: 0 });
+    const files = [...built.values()][0];
+    if (files === undefined) throw new Error('pak was not built');
+    // Файл мода остаётся и действует сам: в нашем — только записи английского файла.
+    expect(entriesOf(files, 'Mods/DIQ_RU_1234abcd/Localization/Russian/M_m.xml')).toEqual([
+      ['hKept', 'Перевод мода'],
+      ['hNew', 'Другое'],
     ]);
   });
 

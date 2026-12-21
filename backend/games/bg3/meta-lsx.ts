@@ -121,12 +121,15 @@ export interface TranslationMetaInput {
 }
 
 /**
- * Тип UUID в зависимости: `FixedString`, обычная строка, одинаково читается при любой версии
- * заголовка. `guid` при старом заголовке оригинала (4.0.6.5) игра читает с переставленными
- * байтами: зависимость «не находится», и мод пропадает из меню «Моды». Проверено в игре:
- * `guid` + 4.0.6.5 — мода нет, `FixedString` + 4.0.6.5 и `guid` + 4.8.0.500 — есть.
+ * Тип UUID в зависимости — по заголовку (он у перевода как у оригинала). Не тот тип — игра
+ * «не находит» зависимость, и мод пропадает из меню «Моды». Проверено в игре: при старом
+ * заголовке (4.0.6.5) `guid` читается с переставленными байтами — мода нет, `FixedString` —
+ * есть; при новом (4.8.0.500) `guid` — есть, `FixedString` — мода нет (Fix Stragglers, декабрь
+ * 2026). Новые meta.lsx (Toolkit, сами моды) так и пишут: `guid` в зависимостях.
  */
-const DEPENDENCY_UUID_TYPE = 'FixedString';
+export function dependencyUuidType(version: SaveVersion): 'guid' | 'FixedString' {
+  return version.major > 4 || (version.major === 4 && version.minor >= 1) ? 'guid' : 'FixedString';
+}
 
 /**
  * meta.lsx мода-перевода по шаблону рабочих переводов сообщества. Зависимость
@@ -154,7 +157,7 @@ export function buildTranslationMetaLsx(input: TranslationMetaInput): string {
           `              <attribute id="MD5" type="LSString" value="${encodeAttr(dependency.md5)}" />`,
           `              <attribute id="Name" type="LSString" value="${encodeAttr(dependency.name)}" />`,
           `              <attribute id="PublishHandle" type="uint64" value="${/^\d+$/.test(dependency.publishHandle) ? dependency.publishHandle : '0'}" />`,
-          `              <attribute id="UUID" type="${DEPENDENCY_UUID_TYPE}" value="${dependency.uuid}" />`,
+          `              <attribute id="UUID" type="${dependencyUuidType(sv)}" value="${dependency.uuid}" />`,
           `              <attribute id="Version64" type="int64" value="${isVersion64(dependency.version64) ? dependency.version64 : '0'}" />`,
           '            </node>',
           '          </children>',

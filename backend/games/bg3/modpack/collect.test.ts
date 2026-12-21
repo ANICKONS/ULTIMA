@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mcmHandle } from '../mcm';
 import { collectModpack, textHash, type Bg3ModpackData, type ScannedPak } from './collect';
 import type { PakFile, PakScan } from './pak-scan';
 import type { VanillaTexts } from './vanilla';
@@ -10,13 +11,14 @@ function pak(
   meta: Partial<NonNullable<PakScan['meta']>> | null = null,
   errors: string[] = [],
   passport: PakScan['passport'] = null,
+  blueprints: PakScan['blueprints'] = [],
 ): ScannedPak {
   return {
     mod,
     category: null,
     priority,
     scan: {
-      version: 1,
+      version: 2,
       pak: `D:/mods/${mod}/PAK_FILES/${mod}.pak`,
       size: 1,
       mtimeMs: 1,
@@ -26,6 +28,7 @@ function pak(
           : { uuid: '', folder: mod, name: mod, author: '', description: '', ...meta },
       files,
       folders: meta === null ? [] : [meta.folder ?? mod],
+      blueprints,
       passport,
       errors,
     },
@@ -109,6 +112,108 @@ describe('строки сборки', () => {
       },
     ]);
     expect(result.summary).toMatchObject({ strings: 2, vanillaSame: 1, paks: 2, paksWithText: 2 });
+  });
+
+  it('меню модов: тексты без строки локализации, blueprint из последнего пака', () => {
+    const path = 'Mods/Menu/MCM_blueprint.json';
+    const blueprint = (name: string) =>
+      JSON.stringify({
+        Settings: [
+          { Id: 'on', Name: name, Type: 'checkbox' },
+          // Хэндл из локализации мода и хэндл игры — уже переведены там.
+          { Id: 'loca', Name: 'From loca', Type: 'checkbox', Handles: { NameHandle: 'hLoca' } },
+          { Id: 'game', Name: 'Fireball', Type: 'checkbox', Handles: { NameHandle: 'hSame' } },
+          // Хэндл есть, строки нет; перевод мода с этим хэндлом — перевод из модов.
+          { Id: 'tip', Name: 'Tip', Type: 'checkbox', Handles: { NameHandle: 'hTip' } },
+        ],
+      });
+    const result = collectModpack({
+      paks: [
+        pak('Old', 1, [], { uuid: 'old' }, [], null, [{ path, text: blueprint('Old name') }]),
+        pak(
+          'Menu',
+          2,
+          [
+            file('Mods/Menu/Localization/English/menu.loca', [['hLoca', 'From loca']]),
+            file('Mods/Menu/Localization/Russian/menu.loca', [['hTip', 'Совет']]),
+          ],
+          { uuid: 'menu' },
+          [],
+          null,
+          [{ path, text: blueprint('Enable') }],
+        ),
+        pak('Broken', 3, [], { uuid: 'broken' }, [], null, [
+          { path: 'Mods/Broken/MCM_blueprint.json', text: '{ not json' },
+        ]),
+      ],
+      loadOrder: [],
+      vanilla,
+      targetFolder: 'Russian',
+      own,
+    });
+    const handle = mcmHandle('Menu', 'setting:on.name');
+    expect(result.units.map((unit) => [unit.key, unit.text, unit.mods, unit.native?.text])).toEqual(
+      [
+        ['hLoca', 'From loca', [1], undefined],
+        [handle, 'Enable', [1], undefined],
+        ['hTip', 'Tip', [1], 'Совет'],
+      ],
+    );
+    expect(result.summary).toMatchObject({ strings: 3, mcm: 2 });
+    // Строка локализации, которую показывает меню, — тоже строка меню; у всех — место в меню.
+    expect(result.units.map((unit) => [unit.menu?.item, unit.menu?.field])).toEqual([
+      ['menu/setting:loca', 'name'],
+      ['menu/setting:on', 'name'],
+      ['menu/setting:tip', 'name'],
+    ]);
+    expect((result.data as Bg3ModpackData).mcm).toEqual([
+      {
+        mod: 1,
+        path,
+        owner: 'Menu',
+        text: blueprint('Enable'),
+        keys: [handle, 'hTip'],
+        generated: [handle],
+        mirror: 'Localization/Russian/ULTIMA_MCM_Menu.loca',
+        nativeEntries: null,
+        // У пака Menu описание в meta.lsx пустое — переводить нечего.
+        description: '',
+      },
+    ]);
+  });
+
+  it('меню модов: описание мода из meta.lsx — придуманный хэндл, «хэндл»-текст — сам ключ', () => {
+    const blueprint = JSON.stringify({
+      Tabs: [{ TabId: 'party', TabName: 'Party checks', Handles: { NameHandle: 'Party checks' } }],
+    });
+    const result = collectModpack({
+      paks: [
+        pak(
+          'Fix',
+          1,
+          [],
+          { uuid: 'fix', folder: 'FixStragglers', description: 'Fixes jumps.' },
+          [],
+          null,
+          [{ path: 'Mods/FixStragglers/MCM_blueprint.json', text: blueprint }],
+        ),
+      ],
+      loadOrder: [],
+      vanilla,
+      targetFolder: 'Russian',
+      own,
+    });
+    const description = mcmHandle('FixStragglers', 'mod.description');
+    // MCM ищет строку по «хэндлу» как есть: blueprint ради неё не нужен.
+    expect(result.units.map((unit) => [unit.key, unit.text])).toEqual([
+      [description, 'Fixes jumps.'],
+      ['Party checks', 'Party checks'],
+    ]);
+    expect((result.data as Bg3ModpackData).mcm?.[0]).toMatchObject({
+      generated: [description],
+      description: 'Fixes jumps.',
+      mirror: 'Localization/Russian/ULTIMA_MCM_FixStragglers.loca',
+    });
   });
 
   it('файл на одном пути в двух паках — берётся последний', () => {

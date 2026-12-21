@@ -4,6 +4,7 @@ import {
   buildInfoJson,
   buildTranslationMetaLsx,
   decodeVersion64,
+  dependencyUuidType,
   encodeVersion64,
   parseDependencies,
   parseMetaLsx,
@@ -81,14 +82,30 @@ describe('meta.lsx', () => {
     expect(meta?.publishHandle).toBe('0');
     expect(meta?.saveVersion).toEqual({ major: 4, minor: 7, revision: 1, build: 3 });
     expect(parseDependencies(xml)).toEqual(['11111111-2222-3333-4444-555555555555']);
-    // FixedString, а не guid: при старом заголовке оригинала игра читает guid с переставленными
-    // байтами, зависимость не находится, и перевод пропадает из меню «Моды» (проверено в игре).
+    // Тип UUID зависимости — по заголовку: не тот — игра не находит зависимость, и перевод
+    // пропадает из меню «Моды» (проверено в игре). Новый заголовок — guid, как у самих модов.
     expect(xml).toContain(
-      '<attribute id="UUID" type="FixedString" value="11111111-2222-3333-4444-555555555555" />',
+      '<attribute id="UUID" type="guid" value="11111111-2222-3333-4444-555555555555" />',
     );
-    expect(xml).not.toContain('type="guid"');
     expect(xml).toContain('<attribute id="PublishHandle" type="uint64" value="4242" />');
     expect(xml).toContain('<attribute id="MD5" type="LSString" value="abc123" />');
+    // Старый заголовок (4.0.6.5): guid игра читает с переставленными байтами — FixedString.
+    const old = buildTranslationMetaLsx({
+      name: 'X',
+      folder: 'X',
+      uuid: UUID,
+      author: '',
+      description: '',
+      version64: original.version64,
+      saveVersion: { major: 4, minor: 0, revision: 6, build: 5 },
+      dependency: original,
+    });
+    expect(old).toContain(
+      '<attribute id="UUID" type="FixedString" value="11111111-2222-3333-4444-555555555555" />',
+    );
+    expect(parseDependencies(old)).toEqual(['11111111-2222-3333-4444-555555555555']);
+    expect(dependencyUuidType({ major: 4, minor: 8, revision: 0, build: 500 })).toBe('guid');
+    expect(dependencyUuidType({ major: 4, minor: 0, revision: 9, build: 331 })).toBe('FixedString');
   });
 
   it('без оригинала зависимостей нет; неверный UUID и папка отклоняются', () => {

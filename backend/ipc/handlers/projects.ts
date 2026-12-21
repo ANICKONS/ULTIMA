@@ -121,6 +121,33 @@ export function registerProjectHandlers(router: IpcRouter, deps: ProjectHandlerD
     return { fileName: basename(path), strings: await deps.projects.importStrings(gameId, path) };
   });
 
+  router.handle('projects:menuRequests', async ({ gameId, projectId }) => ({
+    requests: (await deps.projects.menuRequests(gameId, projectId)).map(
+      ({ owner, mod, strings, letter }) => ({ owner, mod, strings, letter }),
+    ),
+  }));
+
+  router.handle('projects:saveMenuFile', async ({ gameId, projectId, owner }) => {
+    const request = (await deps.projects.menuRequests(gameId, projectId)).find(
+      (item) => item.owner.toLowerCase() === owner.toLowerCase(),
+    );
+    if (request === undefined) {
+      throw new AppError('NOT_FOUND', 'Nothing to add to the mod menu file', {
+        reason: 'no-menu-request',
+      });
+    }
+    const path = await saveDialog({
+      title: request.fileName,
+      defaultPath: join(lastOutputDir, request.fileName),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['showOverwriteConfirmation', 'dontAddToRecent'],
+    });
+    lastOutputDir = dirname(path);
+    await deps.projects.saveMenuFile(gameId, projectId, request.owner, path);
+    outputs.add(path.toLowerCase());
+    return { path };
+  });
+
   router.handle('projects:revealSource', async ({ gameId, projectId }) => {
     deps.shell.showItemInFolder(await deps.projects.sourcePath(gameId, projectId));
     return {};

@@ -12,11 +12,15 @@
 // - Свой перевод и прежний перевод сборки (ULTIMA 1.x: автор ULTIMA, «Перевод сборки…»;
 //   пак с паспортом перевода на язык проекта) не читаются как моды. Паспорта уходят сервису:
 //   по ним продолжается перевод.
+// - Меню модов MCM: blueprint на одном пути — тоже из последнего пака. Его тексты, у которых
+//   нет строки в локализации модов и игры, — строки сборки с хэндлом из blueprint или
+//   придуманным (mcm.ts).
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import type { ModpackScan, ModpackUnit } from '../../contract';
 import { larianFolder } from '../languages';
 import { mirrorLocalizationPath } from '../layout';
+import { blueprintStrings, mcmLocaPath, mcmOwner, parseBlueprint } from '../mcm';
 import type { PakFile, PakScan } from './pak-scan';
 import type { VanillaTexts } from './vanilla';
 
@@ -27,17 +31,21 @@ export interface ScannedPak {
   priority: number;
 }
 
-/** Английский файл мода и путь его перевода в паке сборки. */
+/** Английский файл мода. */
 export interface ModpackSourceFile {
   mod: number;
   pak: string;
   path: string;
+  /**
+   * Тот же путь с папкой языка проекта: там лежит перевод самого мода, если он есть. Путь
+   * нашего файла перевода выбирает сборка (layout.ts `translationPlacer`).
+   */
   mirror: string;
-  /** Пак, где уже лежит файл перевода на том же пути (`<мод> / <пак>`), или `null`. */
+  /** Пак, где уже лежит файл перевода мода (`mirror`, `<мод> / <пак>`), или `null`. */
   native: string | null;
   /**
-   * Записи этого файла перевода: наш пак его перекрывает (тот же путь), поэтому записи, которых
-   * нет в английском файле, переносятся как есть.
+   * Записи этого файла перевода мода. Корневой файл наш пак перекрывает (тот же путь), поэтому
+   * записи, которых нет в английском файле, переносятся как есть.
    */
   nativeEntries: PakFile['entries'] | null;
   entries: PakFile['entries'];
@@ -54,9 +62,34 @@ export interface ModpackIndex {
   vanilla: string[];
 }
 
+/**
+ * Blueprint меню модов MCM, который действует в игре (последний пак с этим путём), и его строки
+ * в скане (mcm.ts).
+ */
+export interface ModpackBlueprint {
+  mod: number;
+  /** Путь blueprint в паке: по нему пак перевода кладёт свой. */
+  path: string;
+  /** Папка мода (`Mods/<папка>/`). */
+  owner: string;
+  /** Blueprint как есть. */
+  text: string;
+  /** Строки скана из этого blueprint; `generated` — с придуманными хэндлами. */
+  keys: string[];
+  generated: string[];
+  /** Наш файл локализации меню модов (`mcmLocaPath`). */
+  mirror: string;
+  /** Описание мода из его meta.lsx: в blueprint нет своего — его переводит хэндл (mcm.ts). */
+  description?: string | null;
+  /** Записи файла на том же пути, если он уже есть в сборке (пак перевода мода ULTIMA). */
+  nativeEntries: PakFile['entries'] | null;
+}
+
 export interface Bg3ModpackData {
   sources: ModpackSourceFile[];
   index: ModpackIndex;
+  /** Меню модов; нет — скан старше перевода меню модов. */
+  mcm?: ModpackBlueprint[];
 }
 
 export const textHash = (text: string): string =>
@@ -239,12 +272,78 @@ export function collectModpack(input: {
     });
   }
 
+  // Меню модов: blueprint на одном пути — из последнего пака, как и файлы локализации. Строка с
+  // хэндлом из локализации мода или самой игры уже переведена там; строка сборки с таким
+  // хэндлом — тоже строка меню (у неё ставится место в меню).
+  const blueprintWinner = new Map<string, number>();
+  paks.forEach((pak, at) => {
+    for (const blueprint of pak.scan.blueprints)
+      blueprintWinner.set(blueprint.path.toLowerCase(), at);
+  });
+  const known = new Set(units.map((unit) => unit.key));
+  const unitByKey = new Map(units.map((unit) => [unit.key, unit]));
+  const blueprints: ModpackBlueprint[] = [];
+  let mcmStrings = 0;
+  paks.forEach((pak, at) => {
+    const mod = modIndex.get(pak.mod) ?? 0;
+    for (const file of pak.scan.blueprints) {
+      if (blueprintWinner.get(file.path.toLowerCase()) !== at) continue;
+      const owner = mcmOwner(file.path);
+      const parsed = parseBlueprint(file.text);
+      if (owner === null || parsed === null) continue;
+      // Описание мода — из meta.lsx того же пака и той же папки: его MCM и показывает.
+      const meta = pak.scan.meta;
+      const description =
+        meta !== null && meta.folder.toLowerCase() === owner.toLowerCase()
+          ? meta.description
+          : null;
+      const items = blueprintStrings(parsed, owner, { description });
+      for (const item of items) {
+        const unit = unitByKey.get(item.key);
+        if (unit !== undefined && unit.menu === undefined) unit.menu = item.menu;
+      }
+      const fresh = items.filter(
+        (item) =>
+          !known.has(item.key) &&
+          (item.generated || (!effective.has(item.key) && !input.vanilla.english.has(item.key))),
+      );
+      if (fresh.length === 0) continue;
+      for (const item of fresh) {
+        known.add(item.key);
+        units.push({
+          key: item.key,
+          text: item.text,
+          hash: textHash(item.text),
+          version: '1',
+          mods: [mod],
+          vanilla: false,
+          native: native.get(item.key) ?? null,
+          official: official.get(item.text.trim()) ?? null,
+          menu: item.menu,
+        });
+      }
+      mcmStrings += fresh.length;
+      const mirror = mcmLocaPath(owner, input.targetFolder);
+      blueprints.push({
+        mod,
+        path: file.path,
+        owner,
+        text: file.text,
+        keys: fresh.map((item) => item.key),
+        generated: fresh.filter((item) => item.generated).map((item) => item.key),
+        mirror,
+        nativeEntries: nativeFiles.get(mirror.toLowerCase()) ?? null,
+        description,
+      });
+    }
+  });
+
   const failed = paks.filter((pak) => pak.scan.errors.length > 0);
   return {
     passports,
     mods,
     units,
-    data: { sources, index } satisfies Bg3ModpackData,
+    data: { sources, index, mcm: blueprints } satisfies Bg3ModpackData,
     summary: {
       paks: paks.length,
       paksWithText: paks.filter((pak) =>
@@ -252,6 +351,7 @@ export function collectModpack(input: {
       ).length,
       notInLoadOrder: paks.filter((pak) => pak.scan.meta !== null && pak.order === -1).length,
       strings: units.length,
+      mcm: mcmStrings,
       vanillaSame,
       native: units.filter((unit) => unit.native !== null).length,
       loadOrder: input.loadOrder.length > 0,

@@ -1,35 +1,22 @@
 // Экран сборки: моды по категориям слева, строки с фильтрами в центре, сверка выбранной
 // строки справа. Сверху — скан, сборка пака (в архив или сразу в MO2) и авто-перевод (движок
-// выбирается той же панелью, что в редакторе; переводится выбранная слева область). Скан,
-// сборка и перевод живут в main: экран только показывает их ход и перечитывает строки.
-import {
-  PackageCheck,
-  ScanSearch,
-  Search,
-  Sparkles,
-  Tag,
-  Trash2,
-  UserCheck,
-  X,
-} from 'lucide-react';
+// выбирается той же панелью, что в редакторе; переводится выбранная слева область). Черновики
+// ИИ — как в редакторе: фильтр «Авто-перевод», «Перевести заново» и «Оставить все» (с «Вернуть»
+// в тосте), у строки — «Оставить» и «Заново». Скан, сборка и перевод живут в main: экран
+// только показывает их ход и перечитывает строки.
+import { PackageCheck, Pencil, ScanSearch, Search, Tag, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FloatingWindow } from '../../../design/layers/FloatingWindow';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { GameId } from '@shared/games';
-import {
-  MODPACK_FILTERS,
-  type ModpackFilter,
-  type ModpackMod,
-  type ModpackScope,
-  type ModpackSummary,
-} from '@shared/modpacks';
+import type { ModpackMod, ModpackScope, ModpackSummary } from '@shared/modpacks';
 import { useGame } from '../../../app/games';
 import { openGame } from '../../../app/navigation';
 import { errorText, toastError } from '../../../app/toasts';
 import { isErrorCode } from '../../../platform/ipc';
-import { cx, ICON_SM } from '../../../design/cx';
+import { ICON_SM } from '../../../design/cx';
 import { Button } from '../../../design/primitives/Button';
-import { EmptyState, ProgressBar, Segmented } from '../../../design/primitives/Controls';
+import { EmptyState, ProgressBar } from '../../../design/primitives/Controls';
 import { IconButton } from '../../../design/primitives/IconButton';
 import { Spinner } from '../../../design/primitives/Spinner';
 import { useLocale, useT } from '../../../locales/i18n';
@@ -44,13 +31,15 @@ import { modpacks, scanKeyOf, useModpacks } from '../modpacks-store';
 import { ModList } from './ModList';
 import { ModpackTranslateSlot } from './ModpackTranslateSlot';
 import { RowDetail } from './RowDetail';
-import { RowList } from './RowList';
+import { RowList, type RowHandlers } from './RowList';
 import { ChangeDetail } from './ChangeDetail';
 import { ChangeList } from './ChangeList';
 import { createChanges, type Changes } from './changes-store';
 import { PackSettings } from './PackSettings';
-import { RevisionBar } from './RevisionBar';
-import { createWorkspace, type Workspace } from './workspace-store';
+import { ListActions } from './ListActions';
+import { fallbackOf } from './views';
+import { ViewBar } from './ViewBar';
+import { activeWorkspace, createWorkspace, type Workspace } from './workspace-store';
 import { lessonAnchor } from '../../lessons/anchors';
 
 /** Пока идёт перевод, строки и моды перечитываются не чаще, чем раз в столько мс. */
@@ -85,16 +74,29 @@ export function ModpackScreen(props: { gameId: GameId; modpackId: string }) {
   return <ModpackView gameId={props.gameId} project={project} onBack={back} />;
 }
 
-function scopeCount(mods: readonly ModpackMod[] | null, scope: ModpackScope): number {
-  return (mods ?? [])
-    .filter((mod) =>
-      scope.kind === 'all'
-        ? true
+function modsInScope(mods: readonly ModpackMod[] | null, scope: ModpackScope): ModpackMod[] {
+  return (mods ?? []).filter((mod) =>
+    scope.kind === 'all'
+      ? true
+      : scope.kind === 'menu'
+        ? scope.mod === null || mod.index === scope.mod
         : scope.kind === 'mod'
           ? mod.index === scope.mod
           : mod.category === scope.name,
-    )
-    .reduce((sum, mod) => sum + mod.queued, 0);
+  );
+}
+
+function scopeCount(mods: readonly ModpackMod[] | null, scope: ModpackScope): number {
+  // Меню модов: очередь строк меню всех модов или одного.
+  return modsInScope(mods, scope).reduce(
+    (sum, mod) => sum + (scope.kind === 'menu' ? (mod.menu?.queued ?? 0) : mod.queued),
+    0,
+  );
+}
+
+/** Строки меню без кода перевода в очереди области: авто-перевод берёт их, только если попросили. */
+function scopeNoHandle(mods: readonly ModpackMod[] | null, scope: ModpackScope): number {
+  return modsInScope(mods, scope).reduce((sum, mod) => sum + (mod.menu?.noHandle ?? 0), 0);
 }
 
 function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: () => void }) {
@@ -109,6 +111,13 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
     [gameId, project.id],
   );
   const state = useSyncExternalStore(workspace.store.subscribe, workspace.store.get);
+  // Уроки читают выбранный фильтр и числа открытого экрана.
+  useEffect(() => {
+    activeWorkspace.set(workspace);
+    return () => {
+      if (activeWorkspace.get() === workspace) activeWorkspace.set(null);
+    };
+  }, [workspace]);
   // Правка не сохранилась — тост (одна ошибка — один тост).
   const saveError = state.saveError;
   useEffect(() => {
@@ -117,6 +126,12 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
   const changes = useMemo<Changes>(() => createChanges(gameId, project.id), [gameId, project.id]);
   const changesState = useSyncExternalStore(changes.store.subscribe, changes.store.get);
   const [view, setView] = useState<'rows' | 'changes'>('rows');
+  /**
+   * Подробности строки справа открыты: нажатие на строку или фокус в её поле открывает их
+   * (просьба владельца: так удобнее). Крестик закрывает панель до следующей строки, строка
+   * остаётся выбранной; стрелки в списке выбор меняют, а панель не открывают.
+   */
+  const [detailOpen, setDetailOpen] = useState(false);
   const hasRevisions = (changesState.revisions?.length ?? 0) > 0;
   const showChanges = view === 'changes' && hasRevisions;
   const entry = useModpacks(gameId);
@@ -127,10 +142,20 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
   // Авто-перевод сборок — разработчику и роли автора сборок.
   const developer = useAccount((account) => account.modpacks);
   const [panelOpen, setPanelOpen] = useState(false);
+  /**
+   * Панель открыта из «Перевести заново»: черновики ИИ выборки экрана (`'selection'`) или одна
+   * строка (её «Заново»); `null` — обычный авто-перевод очереди.
+   */
+  const [redo, setRedo] = useState<{ key: string; failed: boolean } | 'selection' | null>(null);
+  /**
+   * Панель открыта из «Исправить с ИИ»: строки с ошибкой выборки экрана (`'selection'`) или одна
+   * строка. Открыта одна из двух: «Перевести заново» или «Исправить с ИИ».
+   */
+  const [repair, setRepair] = useState<{ key: string } | 'selection' | null>(null);
   const [query, setQuery] = useState('');
   /** Решение для всей выборки ждёт подтверждения. */
   const [confirm, setConfirm] = useState<{
-    decision: 'keep-native' | 'review' | 'retranslate';
+    decision: 'keep-native' | 'retranslate';
     count: number;
     origin: HTMLElement;
   } | null>(null);
@@ -191,39 +216,66 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
       : coverage.translated + coverage.native + (job === null ? 0 : job.done - job.failed);
   const fraction = coverage === null || coverage.strings === 0 ? 0 : ready / coverage.strings;
   const queued = scopeCount(state.mods, state.scope);
+  /** Переводить и строки меню без кода перевода (по умолчанию — нет: пак остаётся виден). */
+  const [withNoHandle, setWithNoHandle] = useState(false);
+  const noHandleQueued = scopeNoHandle(state.mods, state.scope);
+  const scope = state.scope;
+  const scopeModName =
+    scope.kind === 'mod' || (scope.kind === 'menu' && scope.mod !== null)
+      ? (state.mods?.find((mod) => mod.index === scope.mod)?.name ?? '')
+      : '';
   const scopeName =
-    state.scope.kind === 'all'
+    scope.kind === 'all'
       ? ws.scopeAll
-      : state.scope.kind === 'category'
-        ? ws.scopeCategory(state.scope.name ?? ws.noCategory)
-        : ws.scopeMod(
-            state.mods?.find((mod) => state.scope.kind === 'mod' && mod.index === state.scope.mod)
-              ?.name ?? '',
-          );
-  // Решение для всей выборки — у фильтров, где оно одно: «Машинный» и «Устарело в модах».
-  const bulk =
-    state.filter === 'machine' && (state.counts?.machine ?? 0) > 0
-      ? { decision: 'review' as const, count: state.counts?.machine ?? 0 }
-      : state.filter === 'stale' && (state.counts?.stale ?? 0) > 0
-        ? { decision: 'keep-native' as const, count: state.counts?.stale ?? 0 }
-        : null;
-  // Фильтр без строк не показывается (выбранный — виден, пока поиск или мод без таких строк);
-  // опустевший от правок и решений сам уступает место «Всем».
-  const filters = MODPACK_FILTERS.filter(
-    (filter) => filter === 'all' || filter === state.filter || (state.counts?.[filter] ?? 0) > 0,
-  );
+      : scope.kind === 'category'
+        ? ws.scopeCategory(scope.name ?? ws.noCategory)
+        : scope.kind === 'menu'
+          ? scope.mod === null
+            ? ws.scopeMenu
+            : ws.scopeModMenu(scopeModName)
+          : ws.scopeMod(scopeModName);
+  // Черновики ИИ на экране: под уточнением «Авто-перевод» — перевести заново и оставить все.
+  const drafts = state.filter === 'machine' ? (state.counts?.machine ?? 0) : 0;
+  const selection = () => ({
+    scope: state.scope,
+    filter: state.filter,
+    query: state.query.trim(),
+  });
+  const refreshRows = () => workspace.refresh();
+  const handlers: RowHandlers = {
+    onDecide: (key, decision) =>
+      void actions.decide(project.id, decision, { keys: [key] }, refreshRows),
+    onRedo:
+      developer && !running
+        ? (key, failed) => {
+            setRepair(null);
+            setRedo({ key, failed });
+            setPanelOpen(true);
+          }
+        : undefined,
+    onRepair:
+      developer && !running
+        ? (key) => {
+            setRedo(null);
+            setRepair({ key });
+            setPanelOpen(true);
+          }
+        : undefined,
+  };
+  // Опустевшее от правок и решений уточнение уступает место своей вкладке, вкладка — «Всем».
   const emptied = state.emptied;
   useEffect(() => {
     if (!emptied) return undefined;
+    const fallback = () => workspace.setFilter(fallbackOf(workspace.store.get().filter));
     // Пока человек печатает в строке, список не меняется у него под курсором.
     const typing = () => document.activeElement?.closest('textarea[data-key]') != null;
     if (!typing()) {
-      workspace.setFilter('all');
+      fallback();
       return undefined;
     }
     const onFocusOut = () => {
       requestAnimationFrame(() => {
-        if (!typing() && workspace.store.get().emptied) workspace.setFilter('all');
+        if (!typing() && workspace.store.get().emptied) fallback();
       });
     };
     document.addEventListener('focusout', onFocusOut);
@@ -244,15 +296,17 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
               {project.instance}
             </p>
           </div>
+          {/* Пак перевода — подписан, чтобы не путать со вторым заголовком; карандаш — правка. */}
           <Button
-            className="tool-text-button max-w-[220px]"
+            className="tool-text-button max-w-[260px]"
             icon={<Tag {...ICON_SM} />}
-            title={ws.packSettings.title}
+            title={`${ws.packSettings.title}: ${ws.packSettings.subtitle.toLowerCase()}`}
             {...lessonAnchor('modpack.packName')}
             disabled={scanProgress !== undefined || packProgress !== undefined}
             onClick={(event) => setSettingsFrom(event.currentTarget)}
           >
-            <span className="truncate">{project.pack.name}</span>
+            <span className="truncate">{ws.pack(project.pack.name)}</span>
+            <Pencil size={12} className="flex-none text-fg-3" />
           </Button>
           {scanProgress !== undefined ? (
             <TopbarProgress
@@ -335,15 +389,62 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
             {developer && (
               <AutoTranslatePanel
                 open={panelOpen}
-                count={queued}
-                countLabel={ws.queueLabel}
-                note={ws.queueNote}
-                caption={scopeName}
+                {...(repair !== null
+                  ? {
+                      // Исправление, а не перевод: заголовок, пункты и кнопка панели — свои.
+                      mode: 'repair' as const,
+                      count: repair === 'selection' ? (state.counts?.repairable ?? 0) : 1,
+                      countLabel: ws.repair.label,
+                      ...(repair === 'selection' ? { caption: scopeName } : {}),
+                      note: ws.repair.note,
+                    }
+                  : redo === null
+                    ? {
+                        count: queued - (withNoHandle ? 0 : noHandleQueued),
+                        countLabel: ws.queueLabel,
+                        note: ws.queueNote,
+                        caption: scopeName,
+                        ...(noHandleQueued > 0
+                          ? {
+                              noHandle: {
+                                count: noHandleQueued,
+                                checked: withNoHandle,
+                                onChange: setWithNoHandle,
+                              },
+                            }
+                          : {}),
+                      }
+                    : redo !== 'selection' && redo.failed
+                      ? // Неудачная строка — не черновик: обычные слова очереди.
+                        { count: 1, countLabel: ws.queueLabel, caption: scopeName }
+                      : {
+                          count: redo === 'selection' ? drafts : 1,
+                          countLabel: t.editor.auto.redoLabel,
+                          caption: t.editor.auto.redoCaption,
+                          note: t.editor.auto.redoNote,
+                        })}
                 onClose={(reason) => {
                   setPanelOpen(false);
                   if (reason === 'dismiss') trigger.current?.focus({ preventScroll: true });
                 }}
-                onStart={(choice) => void actions.translate(project.id, choice, state.scope)}
+                onStart={(choice) =>
+                  void actions.translate(
+                    project.id,
+                    choice,
+                    state.scope,
+                    redo === null
+                      ? undefined
+                      : redo === 'selection'
+                        ? selection()
+                        : { keys: [redo.key] },
+                    repair === null
+                      ? undefined
+                      : repair === 'selection'
+                        ? selection()
+                        : { keys: [repair.key] },
+                    withNoHandle,
+                  )
+                }
               />
             )}
             <div className="grid grid-cols-[minmax(150px,300px)_minmax(212px,1fr)_minmax(140px,320px)] items-center gap-4">
@@ -370,7 +471,11 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
                 enabled={developer}
                 open={panelOpen}
                 queued={queued}
-                onOpen={() => setPanelOpen(true)}
+                onOpen={() => {
+                  setRedo(null);
+                  setRepair(null);
+                  setPanelOpen(true);
+                }}
                 triggerRef={trigger}
               />
               <label className="mat-field relative isolate flex h-10 w-full max-w-[320px] items-center gap-2.5 justify-self-end px-3.5">
@@ -390,59 +495,18 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
                 />
               </label>
             </div>
-            {hasRevisions && (
-              <Segmented
-                className="mt-3"
-                label={ws.revision.title}
-                value={view}
-                onChange={setView}
-                options={[
-                  { value: 'rows', label: ws.views.rows },
-                  { value: 'changes', label: ws.views.changes },
-                ]}
-              />
-            )}
-            {showChanges ? (
-              <RevisionBar changes={changes} />
-            ) : (
-              <div className="filter-bar mt-3 flex-wrap" {...lessonAnchor('modpack.filters')}>
-                {filters.map((filter) => (
-                  <FilterChip
-                    key={filter}
-                    filter={filter}
-                    active={state.filter === filter}
-                    count={state.counts?.[filter] ?? null}
-                    onClick={() => workspace.setFilter(filter)}
-                  />
-                ))}
-                {bulk !== null && (
-                  <Button
-                    size="sm"
-                    variant="tinted"
-                    tone={bulk.decision === 'review' ? 'ai' : 'success'}
-                    className="ml-auto"
-                    icon={
-                      bulk.decision === 'review' ? (
-                        <UserCheck {...ICON_SM} />
-                      ) : (
-                        <PackageCheck {...ICON_SM} />
-                      )
-                    }
-                    onClick={(event) =>
-                      setConfirm({
-                        decision: bulk.decision,
-                        count: bulk.count,
-                        origin: event.currentTarget,
-                      })
-                    }
-                  >
-                    {bulk.decision === 'review'
-                      ? ws.decide.reviewAll(bulk.count)
-                      : ws.decide.keepNativeAll(bulk.count)}
-                  </Button>
-                )}
-              </div>
-            )}
+            <ViewBar
+              filter={state.filter}
+              counts={state.counts}
+              changesView={showChanges}
+              changes={hasRevisions ? changes : null}
+              changesCount={changesState.counts?.all ?? null}
+              onFilter={(filter) => workspace.setFilter(filter)}
+              onChanges={(open) => setView(open ? 'changes' : 'rows')}
+              scope={state.scope}
+              mods={state.mods}
+              onScope={workspace.setScope}
+            />
           </div>
           {state.error !== null && state.total === null ? (
             <EmptyState
@@ -467,11 +531,39 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
           ) : (
             <RowList
               workspace={workspace}
+              handlers={handlers}
               onClearAll={(origin) => setConfirm({ decision: 'retranslate', count: 0, origin })}
-              onReview={(key) =>
-                void actions.decide(project.id, 'review', { keys: [key] }, () => {
-                  workspace.refresh();
-                })
+              onOpenDetail={() => setDetailOpen(true)}
+              actions={
+                <ListActions
+                  filter={state.filter}
+                  counts={state.counts}
+                  canRedo={developer && !running}
+                  onRedoAll={() => {
+                    setRepair(null);
+                    setRedo('selection');
+                    setPanelOpen(true);
+                  }}
+                  onRepairAll={() => {
+                    setRedo(null);
+                    setRepair('selection');
+                    setPanelOpen(true);
+                  }}
+                  onKeepDrafts={() => void actions.keepDrafts(project.id, selection(), refreshRows)}
+                  onFixAll={() =>
+                    void actions.fix(project.id, selection(), refreshRows, () => {
+                      setView('rows');
+                      workspace.setFilter('fixed');
+                    })
+                  }
+                  onKeepNativeAll={(origin) =>
+                    setConfirm({
+                      decision: 'keep-native',
+                      count: state.counts?.stale ?? 0,
+                      origin,
+                    })
+                  }
+                />
               }
             />
           )}
@@ -483,16 +575,19 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
                 onClose={() => changes.select(null)}
                 onShowRow={(key) => {
                   setView('rows');
+                  setDetailOpen(true);
                   setQuery(key);
                   workspace.focusKey(key);
                 }}
               />
             )
-          : state.selected !== null && (
+          : detailOpen &&
+            state.selected !== null && (
               <RowDetail
                 row={state.selected}
                 mods={state.mods}
-                onClose={() => workspace.select(null)}
+                modpack={{ gameId, id: project.id }}
+                onClose={() => setDetailOpen(false)}
                 {...(dictionary
                   ? {
                       dictionary: {
@@ -514,6 +609,28 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
                     });
                   }
                 }}
+                onUseEarlier={(text) => {
+                  const key = state.selected?.key;
+                  if (key === undefined) return;
+                  workspace.edit(key, text);
+                  workspace.flush(key);
+                }}
+                {...(handlers.onRepair === undefined
+                  ? {}
+                  : {
+                      onRepair: () => {
+                        const row = state.selected;
+                        if (row !== null) handlers.onRepair?.(row.key);
+                      },
+                    })}
+                {...(handlers.onRedo === undefined
+                  ? {}
+                  : {
+                      onRedo: () => {
+                        const row = state.selected;
+                        if (row !== null) handlers.onRedo?.(row.key, row.state === 'failed');
+                      },
+                    })}
               />
             )}
       </div>
@@ -529,21 +646,13 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
         origin={confirm?.origin ?? null}
         size="sm"
         icon={
-          confirm?.decision === 'review' ? (
-            <UserCheck size={20} strokeWidth={1.6} />
-          ) : confirm?.decision === 'retranslate' ? (
+          confirm?.decision === 'retranslate' ? (
             <Trash2 size={20} strokeWidth={1.6} />
           ) : (
             <PackageCheck size={20} strokeWidth={1.6} />
           )
         }
-        title={
-          confirm?.decision === 'review'
-            ? ws.decide.reviewTitle
-            : confirm?.decision === 'retranslate'
-              ? ws.decide.clearTitle
-              : ws.decide.keepTitle
-        }
+        title={confirm?.decision === 'retranslate' ? ws.decide.clearTitle : ws.decide.keepTitle}
         subtitle={scopeName}
         footer={
           <>
@@ -555,12 +664,7 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
               onClick={() => {
                 if (confirm === null) return;
                 setConfirm(null);
-                void actions.decide(
-                  project.id,
-                  confirm.decision,
-                  { scope: state.scope, filter: state.filter, query: state.query.trim() },
-                  () => workspace.refresh(),
-                );
+                void actions.decide(project.id, confirm.decision, selection(), refreshRows);
               }}
             >
               {confirm?.decision === 'retranslate' ? ws.decide.clear : ws.decide.apply}
@@ -571,11 +675,9 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
         <p className="text-body text-fg-2">
           {confirm === null
             ? ''
-            : confirm.decision === 'review'
-              ? ws.decide.reviewText(confirm.count)
-              : confirm.decision === 'retranslate'
-                ? ws.decide.clearText
-                : ws.decide.keepText(confirm.count)}
+            : confirm.decision === 'retranslate'
+              ? ws.decide.clearText
+              : ws.decide.keepText(confirm.count)}
         </p>
       </FloatingWindow>
     </div>
@@ -607,32 +709,5 @@ function TopbarProgress(props: {
         onClick={props.onCancel}
       />
     </div>
-  );
-}
-
-function FilterChip(props: {
-  filter: ModpackFilter;
-  active: boolean;
-  count: number | null;
-  onClick: () => void;
-}) {
-  const { t, language } = useLocale();
-  return (
-    <button
-      type="button"
-      aria-pressed={props.active}
-      className={cx(
-        'filter-chip',
-        props.filter === 'failed' && 'filter-chip-danger',
-        props.filter === 'machine' && 'filter-chip-ai',
-      )}
-      onClick={props.onClick}
-    >
-      {props.filter === 'machine' && <Sparkles size={12} />}
-      {t.modpacks.ws.filters[props.filter]}
-      {props.count !== null && (
-        <span className="filter-chip-count">{props.count.toLocaleString(language)}</span>
-      )}
-    </button>
   );
 }

@@ -5,6 +5,7 @@ import type { GameId } from '@shared/games';
 import type {
   ModpackDecision,
   ModpackPackSettings,
+  ModpackRedo,
   ModpackScope,
   ModpackSummary,
   ModpackTarget,
@@ -79,6 +80,18 @@ export function useModpackActions(gameId: GameId) {
   const sanitized = (count: number) => {
     if (count > 0) toast({ tone: 'warning', title: t.projects.sanitized(count) });
   };
+  // В паке — замена файлов меню модов (строки меню без кода перевода): игра не покажет пак в
+  // списке модов.
+  const menuFiles = (count: number) => {
+    if (count > 0) {
+      toast({
+        tone: 'info',
+        title: t.menu.packedHidden,
+        message: t.menu.packedHiddenText,
+        lifeMs: 9000,
+      });
+    }
+  };
   /** Ошибки сборки пака с понятным текстом; остальное — в `guard`. */
   const packFailed = (error: unknown): void => {
     const pk = t.modpacks.pack;
@@ -149,13 +162,32 @@ export function useModpackActions(gameId: GameId) {
         await modpacks.remove(gameId, project.id);
         toast({ tone: 'info', title: t.modpacks.removed(project.name) });
       }),
-    /** Авто-перевод сборки движком из настроек; итог — одним тостом. */
-    translate: (modpackId: string, choice: EngineChoice, scope: ModpackScope) =>
+    /**
+     * Авто-перевод сборки движком из настроек; с `redo` — заново черновики ИИ этих строк. Итог —
+     * одним тостом.
+     */
+    translate: (
+      modpackId: string,
+      choice: EngineChoice,
+      scope: ModpackScope,
+      redo?: ModpackRedo,
+      repair?: ModpackRedo,
+      /** Строки меню без кода перевода тоже (выбор в панели). */
+      noHandle = false,
+    ) =>
       guard(async () => {
         const auto = t.editor.auto;
         let result;
         try {
-          result = await modpacks.translate(gameId, modpackId, choice, scope);
+          result = await modpacks.translate(
+            gameId,
+            modpackId,
+            choice,
+            scope,
+            redo,
+            repair,
+            noHandle,
+          );
         } catch (error) {
           if (reportSetup(t, choice, error)) return;
           throw error;
@@ -181,12 +213,26 @@ export function useModpackActions(gameId: GameId) {
               : {}),
           });
         } else if (result.translated + result.failed === 0) {
-          toast({ tone: 'info', title: t.modpacks.nothing });
+          toast({
+            tone: 'info',
+            title:
+              repair !== undefined
+                ? t.modpacks.ws.repair.nothing
+                : redo === undefined
+                  ? t.modpacks.nothing
+                  : t.editor.emptyFilter.machine,
+          });
         } else {
+          const failed =
+            repair !== undefined
+              ? t.modpacks.ws.repair.failedText(result.failed)
+              : redo === undefined
+                ? t.modpacks.failedText(result.failed)
+                : t.modpacks.redoFailedText(result.failed);
           toast({
             tone: result.failed > 0 ? 'warning' : 'success',
             title: auto.done(result.translated),
-            ...(result.failed > 0 ? { message: t.modpacks.failedText(result.failed) } : {}),
+            ...(result.failed > 0 ? { message: failed } : {}),
           });
         }
       }),
@@ -198,13 +244,63 @@ export function useModpackActions(gameId: GameId) {
       then: () => void,
     ) =>
       guard(async () => {
-        const changed = await modpacks.decide(gameId, modpackId, decision, target);
+        const { changed } = await modpacks.decide(gameId, modpackId, decision, target);
         then();
         // Для одной строки итог виден в панели; тост — только для выборки.
         if ('keys' in target && target.keys.length === 1 && changed === 1) return;
         toast({
           tone: changed > 0 ? 'success' : 'info',
           title: changed > 0 ? t.modpacks.ws.decide.done(changed) : t.modpacks.ws.decide.nothing,
+        });
+      }),
+    /**
+     * «Оставить все» черновики ИИ выборки — как в редакторе: без окна подтверждения, а в тосте
+     * «Вернуть» (строки снова черновики). `then` — после записи и после возврата.
+     */
+    keepDrafts: (modpackId: string, target: ModpackTarget, then: () => void) =>
+      guard(async () => {
+        const { changed, batch } = await modpacks.decide(gameId, modpackId, 'review', target);
+        then();
+        if (changed === 0 || batch === null) {
+          toast({ tone: 'info', title: t.modpacks.ws.decide.nothing });
+          return;
+        }
+        toast({
+          tone: 'success',
+          title: t.editor.acceptedAll(changed),
+          action: {
+            label: t.editor.undoAccept,
+            run: () =>
+              void guard(async () => {
+                await modpacks.decide(gameId, modpackId, 'unreview', { batch });
+                then();
+              }),
+          },
+        });
+      }),
+    /**
+     * «Исправить автоматически» для выборки экрана; итог — одним тостом. Переводы модов,
+     * ставшие черновиками, — отдельной строкой и кнопкой `onDrafts` (к ним на проверку).
+     */
+    fix: (modpackId: string, target: ModpackTarget, then: () => void, onDrafts: () => void) =>
+      guard(async () => {
+        const fix = t.modpacks.ws.fix;
+        const { changed, drafts } = await modpacks.decide(gameId, modpackId, 'fix', target);
+        then();
+        const exact = changed - drafts;
+        if (changed === 0) {
+          toast({ tone: 'info', title: fix.nothing });
+          return;
+        }
+        toast({
+          tone: 'success',
+          title: exact > 0 ? fix.done(exact) : fix.drafts(drafts),
+          ...(drafts === 0
+            ? {}
+            : {
+                message: exact > 0 ? `${fix.drafts(drafts)}. ${fix.draftsText}` : fix.draftsText,
+                action: { label: fix.review, run: onDrafts },
+              }),
         });
       }),
     /** Собрать пак перевода сборки; итог — тост с кнопкой «Показать в папке». */
@@ -229,6 +325,7 @@ export function useModpackActions(gameId: GameId) {
             },
           });
           sanitized(report.sanitized);
+          menuFiles(report.menuFiles ?? 0);
         } catch (error) {
           packFailed(error);
         }
@@ -252,6 +349,7 @@ export function useModpackActions(gameId: GameId) {
             },
           });
           sanitized(report.sanitized);
+          menuFiles(report.menuFiles ?? 0);
         } catch (error) {
           packFailed(error);
         }

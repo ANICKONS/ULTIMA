@@ -119,9 +119,14 @@ export function useAutoTranslateStart(params: {
   onShowChecks: () => void;
   /** Показать черновики ИИ (фильтр «Черновики ИИ»). */
   onShowDrafts: () => void;
-}): (choice: AutoTranslateChoice, redo?: readonly string[]) => void {
+}): (
+  choice: AutoTranslateChoice,
+  redo?: readonly string[],
+  /** Строки меню без кода перевода тоже (выбор в панели). */
+  noHandle?: boolean,
+) => void {
   const t = useT();
-  return (choice, redo) => {
+  return (choice, redo, noHandle) => {
     void (async () => {
       try {
         const outcome = await startAutoTranslate({
@@ -133,6 +138,7 @@ export function useAutoTranslateStart(params: {
           ...(choice.provider === undefined ? {} : { provider: choice.provider }),
           target: params.language,
           ...(redo === undefined ? {} : { redo }),
+          ...(noHandle === true ? { noHandle } : {}),
         });
         if (outcome === null) toast({ tone: 'info', title: t.editor.auto.nothing });
         else report(t, choice, outcome, params.onShowChecks, params.onShowDrafts);

@@ -3,7 +3,10 @@
 // счётчики двигаются на ±1 без прохода по всем строкам. «Не сохранено» — сравнение с последним
 // сохранением (как в 1.x): ввели слово и стёрли — правок нет. Сохраняется состояние на момент
 // сериализации, поэтому правки, сделанные во время сохранения, остаются несохранёнными.
+// Строки меню настроек мода (MCM) — своя часть списка (`part`): фильтры и их числа — внутри
+// части, строки меню идут в порядке самого меню. Прогресс и авто-перевод — по всему моду.
 import { withLanguageSuffix } from '@shared/languages';
+import type { MenuPlace } from '@shared/mod-menu';
 import {
   isTechnical,
   type Project,
@@ -13,8 +16,11 @@ import {
 } from '@shared/projects';
 import type { TranslationFailure } from '@shared/translation';
 import { findIssues, type IssueCode } from './markup';
+import { menuGroup, menuOwner as ownerOf, menuTextKey } from './menu-place';
 
 export type EditorFilter = 'all' | 'untranslated' | 'bookmarked' | 'machine' | 'hidden';
+/** Часть списка: тексты мода или меню настроек мода (MCM). */
+export type EditorPart = 'mod' | 'menu';
 
 /** Своя строка (MSC): текст, которого нет в моде, и его перевод. */
 export type CustomString = Readonly<Project['custom'][number]>;
@@ -38,6 +44,8 @@ export interface RowState {
   readonly issues: readonly IssueCode[];
   /** Авто-перевод не справился со строкой в этом сеансе: она пустая и стоит в «Проверке». */
   readonly failure: TranslationFailure | null;
+  /** Строка меню настроек мода и где она в меню; `null` — текст мода. */
+  readonly menu: MenuPlace | null;
   /**
    * Перевод в строку только что принёс авто-перевод: номер вспышки (ключ для анимации).
    * Держится, пока идёт вспышка (FLASH_MS), потом снова 
@@ -62,9 +70,31 @@ export interface EditorCounts {
   readonly failed: number;
 }
 
+/** Числа фильтров внутри части списка. */
+export type EditorViewCounts = Pick<
+  EditorCounts,
+  'all' | 'untranslated' | 'bookmarked' | 'machine' | 'hidden'
+>;
+
 export interface EditorSummary {
   readonly dirty: boolean;
   readonly filter: EditorFilter;
+  readonly part: EditorPart;
+  /** Видимых строк в каждой части; `null` — меню настроек у мода нет (одна часть). */
+  readonly parts: { readonly mod: number; readonly menu: number } | null;
+  /** Числа фильтров в выбранной части (без меню — те же, что `counts`). */
+  readonly view: EditorViewCounts;
+  /**
+   * Строки меню без хэндла в файле меню мода (`MenuPlace.noHandle`) и сколько из них переведено:
+   * перевод хоть одной кладёт в пак замену файла меню, и игра не покажет пак в списке модов.
+   * `untranslated` — сколько из них ждёт авто-перевода (без перевода и не скрыты): он берёт их,
+   * только если попросили. `null` — таких строк нет.
+   */
+  readonly noHandle: {
+    readonly total: number;
+    readonly translated: number;
+    readonly untranslated: number;
+  } | null;
   readonly language: string;
   /**
    * Строк в исходнике и сколько из них переведено — как в карточке проекта и в сборке.
@@ -83,10 +113,18 @@ export interface EditorSummary {
 export interface EditorStore {
   getRow(key: string): RowState | undefined;
   subscribeRow(key: string, listener: () => void): () => void;
-  /** Ключи строк текущего фильтра в порядке исходника. Не меняется от ввода текста. */
+  /**
+   * Ключи строк текущего фильтра в выбранной части: тексты мода — в порядке исходника, меню —
+   * в порядке меню. Не меняется от ввода текста.
+   */
   getScope(): readonly string[];
   /** Ключи строк с замечаниями и непереведённых авто-переводом, в порядке исходника. */
   getIssueKeys(): readonly string[];
+  /**
+   * Имена вкладок, разделов и настроек меню в переводе — там, где их уже перевели. Новый объект —
+   * когда перевод какого-то имени изменился (подписка через `subscribe`).
+   */
+  getMenuNames(): MenuNames;
   /** Строки для авто-перевода: без перевода, не скрытые, не технические. */
   getUntranslated(): { key: string; text: string }[];
   /**
@@ -134,6 +172,8 @@ export interface EditorStore {
   /** Скрыть строку или вернуть её (у технической — пометкой «текст»). */
   toggleHidden(key: string): void;
   setFilter(filter: EditorFilter): void;
+  /** Тексты мода или меню настроек; у мода без меню — всегда тексты. */
+  setPart(part: EditorPart): void;
   getMeta(): ProjectMeta;
   setMeta(patch: Partial<ProjectMeta>): void;
   subscribeMeta(listener: () => void): () => void;
@@ -155,6 +195,14 @@ export interface EditorStore {
   markSaved(revision: number): void;
 }
 
+/** Имена элементов меню настроек для подписей: перевод, если он есть. */
+export interface MenuNames {
+  /** Имя элемента (вкладки, раздела, настройки) в переводе; не переведено — `null`. */
+  name(place: MenuPlace): string | null;
+  /** Вкладки и разделы, под которыми строка (`menuGroup`): переведённые имена там, где они есть. */
+  group(place: MenuPlace): string[];
+}
+
 export interface ImportResult {
   /** Строк, перевод которых изменился. */
   applied: number;
@@ -165,7 +213,12 @@ export interface ImportResult {
 }
 
 export interface EditorStoreOptions {
-  strings: readonly { key: string; text: string; kind?: SourceStringKind | undefined }[];
+  strings: readonly {
+    key: string;
+    text: string;
+    kind?: SourceStringKind | undefined;
+    menu?: MenuPlace | undefined;
+  }[];
   project: Project;
   /**
    * У игры есть классификатор строк (MSC): технические строки ведут себя как скрытые. Без
@@ -217,7 +270,20 @@ interface Row {
   key: string;
   original: string;
   kind: SourceStringKind | undefined;
+  menu: MenuPlace | undefined;
 }
+
+/** Счётчики фильтров: у всего мода и отдельно у меню настроек. */
+interface Tally {
+  out: number;
+  untranslated: number;
+  bookmarked: number;
+  machine: number;
+}
+const emptyTally = (): Tally => ({ out: 0, untranslated: 0, bookmarked: 0, machine: 0 });
+
+/** Папка мода, чьё это меню (`item` — `<папка>/<элемент>`): меню модов пака — по очереди. */
+const menuOwner = (menu: MenuPlace): string => menu.item.slice(0, menu.item.indexOf('/'));
 
 export function createEditorStore(options: EditorStoreOptions): EditorStore {
   const schedule = options.schedule ?? ((run) => requestAnimationFrame(run));
@@ -231,7 +297,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     // Повтор ключа в моде — одна строка: ключ — идентичность строки в таблице.
     if (index.has(item.key)) continue;
     index.set(item.key, rows.length);
-    rows.push({ key: item.key, original: item.text, kind: item.kind });
+    rows.push({ key: item.key, original: item.text, kind: item.kind, menu: item.menu });
   }
   const rowOf = (key: string): Row | undefined => {
     const at = index.get(key);
@@ -273,10 +339,29 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   let flashSeq = 0;
   let total = 0;
   let translated = 0;
-  let outCount = 0;
-  let untranslatedVisible = 0;
-  let bookmarkedVisible = 0;
-  let machineVisible = 0;
+  const tally = emptyTally();
+  const menuTally = emptyTally();
+  const menuRows = rows.filter((row) => row.menu !== undefined).length;
+  const noHandleKeys = rows.filter((row) => row.menu?.noHandle === true).map((row) => row.key);
+  /**
+   * Строки с именами элементов меню: по ключу элемента и, для вкладок и разделов, по имени в
+   * оригинале (путь над строкой — имена, а не ключи).
+   */
+  const menuNameKey = new Map<string, string>();
+  const menuGroupKey = new Map<string, string>();
+  for (const row of rows) {
+    if (row.menu?.field !== 'name') continue;
+    if (!menuNameKey.has(row.menu.item)) menuNameKey.set(row.menu.item, row.key);
+    const container = row.menu.kind === 'tab' || row.menu.kind === 'section';
+    const textKey = menuTextKey(ownerOf(row.menu), row.original);
+    if (container && !menuGroupKey.has(textKey)) menuGroupKey.set(textKey, row.key);
+  }
+  const menuNameKeys = new Set(menuNameKey.values());
+  /** Сдвинуть счётчик фильтра: у всего мода и, у строки меню, у меню. */
+  const bump = (row: Row, field: keyof Tally, by: number): void => {
+    tally[field] += by;
+    if (row.menu !== undefined) menuTally[field] += by;
+  };
   for (const row of rows) {
     const text = texts.get(row.key) ?? '';
     const done = hasText(text);
@@ -285,11 +370,11 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       if (done) translated += 1;
     }
     if (outRow(row)) {
-      outCount += 1;
+      bump(row, 'out', 1);
     } else {
-      if (!done) untranslatedVisible += 1;
-      if (bookmarked.has(row.key)) bookmarkedVisible += 1;
-      if (machine.has(row.key)) machineVisible += 1;
+      if (!done) bump(row, 'untranslated', 1);
+      if (bookmarked.has(row.key)) bump(row, 'bookmarked', 1);
+      if (machine.has(row.key)) bump(row, 'machine', 1);
     }
     if (done) {
       const found = findIssues(row.original, text);
@@ -336,6 +421,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     !sameCustom(custom, saved.custom);
 
   let filter: EditorFilter = 'all';
+  let part: EditorPart = 'mod';
   /** «Без перевода» — снимок на момент выбора: переведённая строка не исчезает из-под курсора. */
   let untranslatedSnapshot: Set<string> | null = null;
   /**
@@ -345,6 +431,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   let machineSnapshot: Set<string> | null = null;
   let structure = 0;
   let issuesVersion = 0;
+  let menuNames = 0;
+  let menuNamesCache: { version: number; names: MenuNames } | null = null;
   let revision = 0;
 
   const rowListeners = new Map<string, Set<() => void>>();
@@ -355,19 +443,51 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   let summary: EditorSummary | null = null;
   let scheduled = false;
 
+  function viewOf(size: number, of: Tally): EditorViewCounts {
+    return {
+      all: size - of.out,
+      untranslated: of.untranslated,
+      bookmarked: of.bookmarked,
+      machine: of.machine,
+      hidden: of.out,
+    };
+  }
+
   function buildSummary(): EditorSummary {
+    const modTally: Tally = {
+      out: tally.out - menuTally.out,
+      untranslated: tally.untranslated - menuTally.untranslated,
+      bookmarked: tally.bookmarked - menuTally.bookmarked,
+      machine: tally.machine - menuTally.machine,
+    };
+    const ofMod = viewOf(rows.length - menuRows, modTally);
+    const ofMenu = viewOf(menuRows, menuTally);
     return {
       dirty: dirtyNow(),
       filter,
+      part,
+      parts: menuRows === 0 ? null : { mod: ofMod.all, menu: ofMenu.all },
+      view: part === 'menu' ? ofMenu : ofMod,
+      noHandle:
+        noHandleKeys.length === 0
+          ? null
+          : {
+              total: noHandleKeys.length,
+              translated: noHandleKeys.filter((key) => hasText(texts.get(key) ?? '')).length,
+              untranslated: noHandleKeys.filter((key) => {
+                const row = rowOf(key);
+                return row !== undefined && !outRow(row) && !hasText(texts.get(key) ?? '');
+              }).length,
+            },
       language,
       total,
       translated,
       counts: {
-        all: rows.length - outCount,
-        untranslated: untranslatedVisible,
-        bookmarked: bookmarkedVisible,
-        machine: machineVisible,
-        hidden: outCount,
+        all: rows.length - tally.out,
+        untranslated: tally.untranslated,
+        bookmarked: tally.bookmarked,
+        machine: tally.machine,
+        hidden: tally.out,
         issues: issues.size,
         failed: failures.size,
       },
@@ -414,6 +534,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   let issueCache: { version: number; keys: readonly string[] } | null = null;
 
   function inScope(row: Row): boolean {
+    if ((row.menu === undefined) !== (part === 'mod')) return false;
     const { key } = row;
     const isOut = outRow(row);
     switch (filter) {
@@ -450,10 +571,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     if (before !== after) {
       const sign = after ? -1 : 1;
       const done = hasText(texts.get(row.key) ?? '');
-      outCount -= sign;
-      if (!done) untranslatedVisible += sign;
-      if (bookmarked.has(row.key)) bookmarkedVisible += sign;
-      if (machine.has(row.key)) machineVisible += sign;
+      bump(row, 'out', -sign);
+      if (!done) bump(row, 'untranslated', sign);
+      if (bookmarked.has(row.key)) bump(row, 'bookmarked', sign);
+      if (machine.has(row.key)) bump(row, 'machine', sign);
       if (classifier) {
         total += sign;
         if (done) translated += sign;
@@ -486,9 +607,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     const now = hasText(text);
     if (was !== now) {
       if (countedRow(row)) translated += now ? 1 : -1;
-      if (!outRow(row)) untranslatedVisible += now ? -1 : 1;
+      if (!outRow(row)) bump(row, 'untranslated', now ? -1 : 1);
     }
     updateIssues(key, row.original, text);
+    if (menuNameKeys.has(key)) menuNames += 1;
     if (now && failures.delete(key)) issuesVersion += 1;
     const marked = fromMachine && hasText(text);
     if (setMachine(row, marked)) trackRow(key);
@@ -502,7 +624,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     if (machine.has(row.key) === on) return false;
     if (on) machine.add(row.key);
     else machine.delete(row.key);
-    if (!outRow(row)) machineVisible += on ? 1 : -1;
+    if (!outRow(row)) bump(row, 'machine', on ? 1 : -1);
     return true;
   }
 
@@ -533,6 +655,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
         issues: issues.get(key) ?? [],
         failure: failures.get(key) ?? null,
         flash: flashes.get(key) ?? null,
+        menu: row.menu ?? null,
       });
       rowStates.set(key, state);
       return state;
@@ -553,9 +676,35 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
     getScope() {
       if (scopeCache?.structure === structure) return scopeCache.keys;
-      const keys = rows.filter(inScope).map((row) => row.key);
+      const picked = rows.filter(inScope);
+      // Меню — в порядке меню: по моду пака, затем по месту в его меню.
+      if (part === 'menu') {
+        picked.sort((a, b) => {
+          if (a.menu === undefined || b.menu === undefined) return 0;
+          const owner = menuOwner(a.menu).localeCompare(menuOwner(b.menu));
+          return owner !== 0 ? owner : a.menu.order - b.menu.order;
+        });
+      }
+      const keys = picked.map((row) => row.key);
       scopeCache = { structure, keys };
       return keys;
+    },
+
+    getMenuNames() {
+      if (menuNamesCache?.version === menuNames) return menuNamesCache.names;
+      const translated = (key: string | undefined): string | null => {
+        const text = key === undefined ? '' : (texts.get(key) ?? '');
+        return hasText(text) ? text : null;
+      };
+      const names: MenuNames = {
+        name: (place) => translated(menuNameKey.get(place.item)),
+        group: (place) =>
+          menuGroup(place).map(
+            (name) => translated(menuGroupKey.get(menuTextKey(ownerOf(place), name))) ?? name,
+          ),
+      };
+      menuNamesCache = { version: menuNames, names };
+      return names;
     },
 
     getIssueKeys() {
@@ -730,7 +879,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       const on = !bookmarked.has(key);
       if (on) bookmarked.add(key);
       else bookmarked.delete(key);
-      if (!outRow(row)) bookmarkedVisible += on ? 1 : -1;
+      if (!outRow(row)) bump(row, 'bookmarked', on ? 1 : -1);
       if (filter === 'bookmarked') structure += 1;
       trackRow(key);
       rowChanged(key);
@@ -770,6 +919,14 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
           : null;
       if (next === filter && next !== 'untranslated' && next !== 'machine') return;
       filter = next;
+      structure += 1;
+      summaryChanged();
+    },
+
+    setPart(next) {
+      const wanted = menuRows === 0 ? 'mod' : next;
+      if (wanted === part) return;
+      part = wanted;
       structure += 1;
       summaryChanged();
     },

@@ -6,6 +6,7 @@
 // к ней бегут световые импульсы. Конец — пилюля снова становится кнопкой. При «меньше
 // движения» всё появляется без анимации.
 import {
+  Check,
   ChevronUp,
   Cloud,
   Cpu,
@@ -34,6 +35,7 @@ import { cx, ICON, ICON_SM } from '../../design/cx';
 import { useModalOpen } from '../../design/layers/layers';
 import { Button } from '../../design/primitives/Button';
 import { IconButton } from '../../design/primitives/IconButton';
+import { Switch } from '../../design/primitives/Controls';
 import { Tooltip } from '../../design/primitives/Tooltip';
 import { useLocale, useT } from '../../locales/i18n';
 import { localReadiness, modelLabel, refreshAi, useAi } from '../ai/ai-store';
@@ -162,9 +164,15 @@ type EngineCard = {
   warn?: boolean;
 };
 
-/** Панель под рядом прогресса: движок слева, что будет переведено и «Начать» справа. */
+/**
+ * Панель под рядом прогресса: движок слева, что будет переведено и «Начать» справа. В режиме
+ * `repair` («Исправить с ИИ» сборки) — исправление: справа «Исправление», что сделает ИИ по
+ * пунктам и «Исправить»; у Google — что он прежний перевод не видит.
+ */
 export function AutoTranslatePanel(props: {
   open: boolean;
+  /** Что делает панель: перевод (по умолчанию) или исправление с опорой на прежний перевод. */
+  mode?: 'translate' | 'repair';
   /** Сколько строк будет переведено. */
   count: number;
   /** Подпись к числу (по умолчанию — «строк без перевода»). */
@@ -173,6 +181,11 @@ export function AutoTranslatePanel(props: {
   note?: string;
   /** Строка под числом: что именно переводится (мод, категория). */
   caption?: string;
+  /**
+   * Строки меню без кода перевода в очереди: переводить ли и их (с их переводом пак не виден в
+   * списке модов игры). Нет — таких строк нет.
+   */
+  noHandle?: { count: number; checked: boolean; onChange: (checked: boolean) => void };
   onClose: (reason: 'dismiss' | 'start') => void;
   onStart: (choice: AutoTranslateChoice) => void;
 }) {
@@ -193,6 +206,8 @@ export function AutoTranslatePanel(props: {
   const signIn = useSignIn();
   const panel = useRef<HTMLDivElement>(null);
   const count = props.count;
+  const repair = props.mode === 'repair';
+  const fix = auto.repair;
 
   // Состояние Ollama — при каждом раскрытии и после окна настроек: её могли запустить,
   // остановить или скачать модель.
@@ -218,8 +233,10 @@ export function AutoTranslatePanel(props: {
       id: 'google',
       icon: <Languages {...ICON} />,
       title: auto.google,
-      text: auto.googleText,
+      // Исправлению Google не помогает: прежний перевод он не видит.
+      text: repair ? fix.googleText : auto.googleText,
       available: true,
+      ...(repair ? { warn: true } : {}),
     },
     {
       id: 'ollama',
@@ -338,9 +355,12 @@ export function AutoTranslatePanel(props: {
             <fieldset
               className="tool-group atp-group atp-group-translate atp-rise"
               style={{ '--i': 1 } as CSSProperties}
+              data-mode={repair ? 'repair' : undefined}
               {...lessonAnchor('editor.autoStart')}
             >
-              <legend className="tool-group-label">{auto.panelTranslate}</legend>
+              <legend className="tool-group-label">
+                {repair ? fix.title : auto.panelTranslate}
+              </legend>
               <div className="flex items-baseline gap-2 pt-1">
                 <span className="atp-count">{count.toLocaleString(language)}</span>
                 <span className="text-label text-fg-2">
@@ -360,6 +380,37 @@ export function AutoTranslatePanel(props: {
                 <p className="mt-1 truncate text-caption text-fg-3" title={props.caption}>
                   {props.caption}
                 </p>
+              )}
+              {/* Строки меню без кода перевода: по умолчанию не переводятся — пак остаётся виден в
+                  списке модов игры. Включили — подпись янтарная. */}
+              {props.noHandle !== undefined && (
+                <div className="atp-option" data-on={props.noHandle.checked || undefined}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-label text-fg-2">
+                      {auto.noHandle(props.noHandle.count)}
+                    </span>
+                    <span className="atp-option-hint block text-caption">{auto.noHandleHint}</span>
+                  </span>
+                  <Switch
+                    checked={props.noHandle.checked}
+                    onChange={props.noHandle.onChange}
+                    label={auto.noHandle(props.noHandle.count)}
+                  />
+                </div>
+              )}
+              {/* Исправление — что сделает ИИ, по пунктам: видно сразу, не в подсказке. */}
+              {repair && (
+                <ul className="atp-points">
+                  {fix.points.map((point) => (
+                    <li key={point}>
+                      <Check size={12} strokeWidth={2.4} className="flex-none" aria-hidden />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {repair && engine === 'google' && (
+                <p className="mt-2 text-caption text-warning">{fix.googleHint}</p>
               )}
               <span className="flex-1" />
               {((engine === 'ollama' && local.state === 'ready') ||
@@ -401,9 +452,9 @@ export function AutoTranslatePanel(props: {
               ) : (
                 <Button
                   variant="tinted"
-                  tone="success"
+                  tone={repair ? 'ai' : 'success'}
                   className="atp-start mt-3 h-10 w-full"
-                  icon={<Play {...ICON_SM} />}
+                  icon={repair ? <Sparkles {...ICON_SM} /> : <Play {...ICON_SM} />}
                   disabled={count === 0}
                   onClick={() => {
                     props.onClose('start');
@@ -416,7 +467,7 @@ export function AutoTranslatePanel(props: {
                     );
                   }}
                 >
-                  {auto.start}
+                  {repair ? fix.start : auto.start}
                 </Button>
               )}
             </fieldset>

@@ -1,6 +1,7 @@
 // Перевод сборок (BG3): экземпляр Mod Organizer 2 и его профили, как их видит frontend.
 import { z } from 'zod';
 import { GameIdSchema } from './games';
+import { MenuPlaceSchema } from './mod-menu';
 import { TranslationFailureSchema } from './translation';
 
 export const ModpackProfileSummarySchema = z.strictObject({
@@ -61,6 +62,8 @@ export const ModpackScanSummarySchema = z.strictObject({
   conflicts: Count.default(0),
   /** Строк сборки для перевода (английский текст, который действует в игре). */
   strings: Count,
+  /** Из них — тексты меню модов MCM, которых нет в локализации модов. */
+  mcm: Count.default(0),
   /** Строк, совпадающих с текстом самой игры: перевод берётся из игры. */
   vanillaSame: Count,
   /** Строк, для которых в модах сборки уже есть перевод на язык проекта. */
@@ -143,30 +146,75 @@ export type UnitState = z.infer<typeof UnitStateSchema>;
 
 /**
  * Что анализатор нашёл в готовом переводе: `outdated` — перевод мода под старую версию
- * английского, `markup` — разметка не та, `untranslated` — совпадает с оригиналом, `script` —
- * нет букв языка перевода.
+ * английского, `markup` — не те теги игры или плейсхолдеры, `style` — теги игры те же, но
+ * другое оформление (курсив, жирный, переносы), `untranslated` — совпадает с оригиналом,
+ * `script` — нет букв языка перевода.
  */
-export const TranslationIssueSchema = z.enum(['outdated', 'markup', 'untranslated', 'script']);
+export const TranslationIssueSchema = z.enum([
+  'outdated',
+  'markup',
+  'style',
+  'untranslated',
+  'script',
+]);
+
+/**
+ * Движок в журнале у черновика, который предложило «Исправить» (перевод мода, который, похоже,
+ * ещё верен): черновик, а не решение — человек его оставляет или переводит заново.
+ */
+export const MODPACK_FIX_ENGINE = 'ultima-fix';
 export type TranslationIssue = z.infer<typeof TranslationIssueSchema>;
 
-/** Фильтр таблицы строк сборки. */
+/**
+ * Фильтр таблицы строк сборки. Три группы, у каждой числа частей складываются в число группы:
+ * - «Нужен перевод» (`queued`): `todo`, `changed`, `stale`, `failed` — состояния строки;
+ * - «Переведено» (`done`) — откуда перевод: `fixed` (исправлено «Исправить» или «Исправить с ИИ»,
+ *   в том числе черновики этих исправлений), `machine` (черновики ИИ), `mine` (переведено или
+ *   оставлено человеком, память переводов), `official` (из файлов игры), `native` (перевод мода:
+ *   взят сам или оставлен человеком);
+ * - «Проверка» (`checks`) — строки, где программа видит ошибку, по главной: `check-failed`
+ *   (авто-перевод не смог), `check-markup` (теги или плейсхолдеры), `check-copy` (совпадает с
+ *   оригиналом или без букв языка), `check-outdated` (перевод мода для прежнего текста),
+ *   `check-style` (другое только оформление).
+ * `all` — все строки.
+ */
 export const ModpackFilterSchema = z.enum([
   'all',
   'queued',
+  'todo',
   'changed',
   'stale',
   'failed',
+  'done',
   'machine',
+  'fixed',
+  'mine',
+  'official',
   'native',
+  'checks',
+  'check-failed',
+  'check-markup',
+  'check-copy',
+  'check-outdated',
+  'check-style',
 ]);
 export type ModpackFilter = z.infer<typeof ModpackFilterSchema>;
 export const MODPACK_FILTERS = ModpackFilterSchema.options;
 
-/** Какие строки: вся сборка, категория (разделитель MO2; `null` — без категории) или мод. */
+/**
+ * Какие строки: вся сборка, категория (разделитель MO2; `null` — без категории), мод или меню
+ * настроек модов (MCM): всех (`mod: null`) или одного мода, `item` — одного элемента меню
+ * (поля одной настройки).
+ */
 export const ModpackScopeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('all') }),
   z.strictObject({ kind: z.literal('category'), name: z.string().max(260).nullable() }),
   z.strictObject({ kind: z.literal('mod'), mod: Count }),
+  z.strictObject({
+    kind: z.literal('menu'),
+    mod: Count.nullable(),
+    item: z.string().min(1).max(2000).optional(),
+  }),
 ]);
 export type ModpackScope = z.infer<typeof ModpackScopeSchema>;
 
@@ -180,6 +228,13 @@ export const ModpackModSchema = z.strictObject({
   /** Переведено (наш перевод и перевод мода без ошибок). */
   done: Count,
   queued: Count,
+  /**
+   * Из них — строки меню настроек мода (MCM); `null` — меню нет. `noHandle` — в очереди строк без
+   * хэндла в файле меню мода: авто-перевод берёт их, только если попросили.
+   */
+  menu: z
+    .strictObject({ strings: Count, done: Count, queued: Count, noHandle: Count.optional() })
+    .nullable(),
 });
 export type ModpackMod = z.infer<typeof ModpackModSchema>;
 
@@ -226,6 +281,21 @@ export const ModpackRowSchema = z.strictObject({
   failure: TranslationFailureSchema.nullable(),
   /** Замечания к нашему переводу (правка человека могла сломать разметку). */
   issues: z.array(TranslationIssueSchema),
+  /**
+   * Что сделает «Исправить»: `exact` — починит сам (разметка, числа, теги в переводе), `draft` —
+   * предложит перевод мода черновиком на проверку (оригинал поправили после перевода, но числа и
+   * теги сходятся; или другое только оформление); `null` — сам не исправит.
+   */
+  fix: z.enum(['exact', 'draft']).nullable(),
+  /** Перевод — исправление: `fix` — «Исправить», `ai` — «Исправить с ИИ»; нет — `null`. */
+  fixed: z.enum(['fix', 'ai']).nullable(),
+  /** Строка меню настроек мода (MCM) и где она в меню; `null` — текст мода. */
+  menu: MenuPlaceSchema.nullable(),
+  /**
+   * Для подписей строки меню: имя её элемента и вкладки с разделами над ней (`menuGroup`) — в
+   * переводе там, где их уже перевели, иначе в оригинале; `null` — не строка меню.
+   */
+  menuNames: z.strictObject({ name: z.string().nullable(), group: z.array(z.string()) }).nullable(),
 });
 export type ModpackRow = z.infer<typeof ModpackRowSchema>;
 
@@ -236,11 +306,33 @@ export const ModpackRowsSchema = z.strictObject({
   counts: z.strictObject({
     all: Count,
     queued: Count,
+    todo: Count,
     changed: Count,
     stale: Count,
     failed: Count,
+    done: Count,
     machine: Count,
+    fixed: Count,
+    mine: Count,
+    official: Count,
     native: Count,
+    checks: Count,
+    'check-failed': Count,
+    'check-markup': Count,
+    'check-copy': Count,
+    'check-outdated': Count,
+    'check-style': Count,
+    /** Из строк «Проверки» и «Изменился оригинал» — сколько программа исправит сама. */
+    fixable: Count,
+    /** Из них — сколько станут черновиками на проверку (`ModpackRow.fix === 'draft'`). */
+    fixDrafts: Count,
+    /**
+     * Сколько строк выборки «Исправить с ИИ» переведёт заново с опорой на прежний перевод:
+     * ошибки «Проверки» и изменившийся оригинал.
+     */
+    repairable: Count,
+    /** Черновиков ИИ (ещё не оставленных) в выборке: «Оставить все» у «Исправленных». */
+    drafts: Count,
   }),
   rows: z.array(ModpackRowSchema),
 });
@@ -248,22 +340,43 @@ export type ModpackRows = z.infer<typeof ModpackRowsSchema>;
 
 /**
  * Решение по сверке: `keep-native` — оставить перевод мода (даже если анализатор нашёл
- * замечания), `retranslate` — вернуть строку в очередь перевода, `review` — машинный перевод
- * проверен человеком.
+ * замечания), `retranslate` — вернуть строку в очередь перевода, `review` — черновик ИИ
+ * оставлен человеком, `unreview` — оставленные одним решением черновики снова черновики
+ * («Вернуть» после «Оставить все»), `fix` — исправить автоматически, что можно: разметка
+ * нового оригинала в прежнем переводе и в переводе мода, недостающие теги в нашем переводе.
  */
-export const ModpackDecisionSchema = z.enum(['keep-native', 'retranslate', 'review']);
+export const ModpackDecisionSchema = z.enum([
+  'keep-native',
+  'retranslate',
+  'review',
+  'unreview',
+  'fix',
+]);
 export type ModpackDecision = z.infer<typeof ModpackDecisionSchema>;
 
-/** К чему применить решение: к строкам по ключам или ко всей выборке экрана. */
+const KeysTargetSchema = z.strictObject({
+  keys: z.array(z.string().min(1).max(512)).min(1).max(500),
+});
+const SelectionTargetSchema = z.strictObject({
+  scope: ModpackScopeSchema,
+  filter: ModpackFilterSchema,
+  query: z.string().max(200),
+});
+
+/**
+ * К чему применить решение: к строкам по ключам, ко всей выборке экрана или к строкам, которые
+ * изменило одно прежнее решение (`batch` из ответа `modpacks:decide`; только для `unreview`).
+ */
 export const ModpackTargetSchema = z.union([
-  z.strictObject({ keys: z.array(z.string().min(1).max(512)).min(1).max(500) }),
-  z.strictObject({
-    scope: ModpackScopeSchema,
-    filter: ModpackFilterSchema,
-    query: z.string().max(200),
-  }),
+  KeysTargetSchema,
+  SelectionTargetSchema,
+  z.strictObject({ batch: z.number().int().nonnegative() }),
 ]);
 export type ModpackTarget = z.infer<typeof ModpackTargetSchema>;
+
+/** «Перевести заново»: черновики ИИ по ключам строк или в выборке экрана. */
+export const ModpackRedoSchema = z.union([KeysTargetSchema, SelectionTargetSchema]);
+export type ModpackRedo = z.infer<typeof ModpackRedoSchema>;
 
 /** Сколько строк ждёт перевода. */
 export const queuedOf = (progress: ModpackProgress): number =>
@@ -282,6 +395,11 @@ export const ModpackPackReportSchema = z.strictObject({
   english: Count,
   overridden: Count,
   sanitized: Count,
+  /**
+   * Файлов меню модов (BG3: `MCM_blueprint.json`) в паке ради строк меню без хэндла: с ними
+   * игра пак в списке модов не показывает. Нет — отчёт старше этого поля.
+   */
+  menuFiles: Count.optional(),
 });
 export type ModpackPackReport = z.infer<typeof ModpackPackReportSchema>;
 

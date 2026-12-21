@@ -20,7 +20,12 @@ export interface BeaconDefinition {
   since: string;
 }
 
-export const BEACONS: readonly BeaconDefinition[] = [];
+export const BEACONS: readonly BeaconDefinition[] = [
+  // 2.1.0: меню настроек мода (MCM) отдельно от текстов, новый экран сборки.
+  { id: 'menuParts', anchor: 'editor.parts', since: '2.1.0' },
+  { id: 'modpackMenus', anchor: 'modpack.menus', since: '2.1.0' },
+  { id: 'modpackChecks', anchor: 'modpack.view.checks', since: '2.1.0' },
+];
 
 /** Сравнение версий `2.0.10` > `2.0.9`; хвост вроде `-beta.1` не учитывается. */
 export function compareVersions(a: string, b: string): number {

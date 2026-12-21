@@ -54,11 +54,23 @@ export async function startAutoTranslate(params: {
   target: string;
   /** «Перевести заново»: ключи строк, чей машинный перевод заменить. */
   redo?: readonly string[];
+  /**
+   * Строки меню без кода перевода (`MenuPlace.noHandle`) тоже; нет — пропускаются: с их переводом
+   * пак не виден в списке модов игры.
+   */
+  noHandle?: boolean;
 }): Promise<AutoTranslateOutcome | null> {
   if (running !== null) return running;
   const redo = params.redo;
   const units =
-    redo === undefined ? params.store.getUntranslated() : params.store.getMachineUnits(redo);
+    redo === undefined
+      ? params.store
+          .getUntranslated()
+          .filter(
+            (unit) =>
+              params.noHandle === true || params.store.getRow(unit.key)?.menu?.noHandle !== true,
+          )
+      : params.store.getMachineUnits(redo);
   if (units.length === 0) return null;
   const jobId = crypto.randomUUID();
   params.store.clearFailed();

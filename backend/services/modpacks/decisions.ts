@@ -3,9 +3,10 @@
 // перезаписывает (modpack-job.ts).
 import type { ModpackDecision } from '@shared/modpacks';
 import type { MarkupGrammar } from '../../translation/types';
+import { isCopy } from './analyzer';
 import type { JournalInput } from './journal';
 import { nativeWithMarkup } from './progress';
-import type { Workspace } from './rows';
+import { fixAt, type Workspace } from './rows';
 
 /**
  * Записи журнала для решения по строкам. Строки, к которым решение не относится, пропускаются:
@@ -13,7 +14,9 @@ import type { Workspace } from './rows';
  *   перекрыл наш перевод); замечание только о разметке — с разметкой нынешнего английского,
  *   если её можно перенести;
  * - `retranslate` — у строки есть действующий перевод (наш или мода);
- * - `review` — действует машинный перевод.
+ * - `review` — действует машинный перевод (черновик ИИ);
+ * - `unreview` — действует оставленный человеком машинный перевод: он снова черновик;
+ * - `fix` — строку можно исправить без движка (fixes.ts).
  */
 export function decisionRecords(
   workspace: Workspace,
@@ -31,11 +34,25 @@ export function decisionRecords(
     const base = { k: unit.key, h: unit.hash, s: unit.text };
     if (decision === 'keep-native') {
       if (unit.native === null || state === 'native' || current?.o === 'native') continue;
+      // Английский текст в файле перевода мода — не перевод: оставлять нечего.
+      if (isCopy(workspace.nativeIssues[index] ?? [])) continue;
       const fixed = nativeWithMarkup(grammar, unit, workspace.nativeIssues[index] ?? []);
       out.push({ ...base, t: fixed ?? unit.native.text, o: 'native' });
     } else if (decision === 'retranslate') {
       if (state !== 'translated' && state !== 'native') continue;
       out.push({ ...base, t: null, o: 'manual' });
+    } else if (decision === 'fix') {
+      const fixed = fixAt(workspace, index);
+      if (fixed !== null) out.push({ ...fixed.record, r: 'fix' });
+    } else if (decision === 'unreview') {
+      if (state !== 'translated' || current?.o !== 'reviewed' || current.t === null) continue;
+      out.push({
+        ...base,
+        t: current.t,
+        o: 'ai',
+        ...(current.e === undefined ? {} : { e: current.e }),
+        ...(current.r === undefined ? {} : { r: current.r }),
+      });
     } else {
       if (state !== 'translated' || current?.o !== 'ai' || current.t === null) continue;
       out.push({
@@ -43,6 +60,8 @@ export function decisionRecords(
         t: current.t,
         o: 'reviewed',
         ...(current.e === undefined ? {} : { e: current.e }),
+        // Оставленное исправление — по-прежнему исправление: его видно в «Исправленных».
+        ...(current.r === undefined ? {} : { r: current.r }),
       });
     }
   }

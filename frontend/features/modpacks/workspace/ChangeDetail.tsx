@@ -70,15 +70,15 @@ export function ChangeDetail(props: {
             className="mp-block"
             data-tone={change.kind === 'removed' ? 'danger' : 'warning'}
           >
-            <p className="mp-block-label">{rev.before}</p>
-            <p className="mp-block-text" data-dim>
+            <p className="mp-block-label text-danger">{rev.before}</p>
+            <p className="mp-block-text">
               <DiffText before={before} after={after} side="before" />
             </p>
           </section>
         )}
         {change.after !== null && (
           <section className="mp-block">
-            <p className="mp-block-label">{rev.after}</p>
+            <p className="mp-block-label text-success">{rev.after}</p>
             <p className="mp-block-text">
               <DiffText before={before} after={after} side="after" />
             </p>

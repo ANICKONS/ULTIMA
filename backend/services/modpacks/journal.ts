@@ -38,6 +38,11 @@ const RecordSchema = z.strictObject({
   f: TranslationFailureSchema.optional(),
   /** Движок (`google`, имя модели). */
   e: z.string().max(200).optional(),
+  /**
+   * Перевод исправлен: `fix` — «Исправить» (без движка), `ai` — «Исправить с ИИ». Переносится,
+   * когда человек оставляет черновик; его правка — уже не исправление.
+   */
+  r: z.enum(['fix', 'ai']).optional(),
   ts: z.number(),
 });
 export type JournalRecord = z.infer<typeof RecordSchema>;

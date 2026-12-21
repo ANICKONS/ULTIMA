@@ -8,6 +8,7 @@ import { extname, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import type { GameId, PackMode } from '@shared/games';
 import { DEFAULT_TARGET_LANGUAGE } from '@shared/languages';
+import { MenuPlaceSchema } from '@shared/mod-menu';
 import type { TranslationMemoryUnit } from '@shared/translation';
 import {
   countTranslated,
@@ -31,6 +32,7 @@ import type { Logger } from '../../core/log-types';
 import type { AppPaths } from '../../core/paths';
 import type {
   GameModule,
+  MenuAuthorFile,
   ModPipeline,
   PipelineContext,
   SourceSnapshot,
@@ -89,6 +91,10 @@ export interface ProjectService {
     outputPath: string,
   ): Promise<void>;
   importStrings(gameId: GameId, path: string): Promise<SourceString[]>;
+  /** Просьбы к автору мода: строки меню без хэндла и исправленный файл меню (`menuRequests`). */
+  menuRequests(gameId: GameId, projectId: string): Promise<MenuAuthorFile[]>;
+  /** Записать исправленный файл меню мода `owner`; просить не о чем — NOT_FOUND. */
+  saveMenuFile(gameId: GameId, projectId: string, owner: string, outputPath: string): Promise<void>;
   pack(
     gameId: GameId,
     projectId: string,
@@ -152,6 +158,7 @@ const SnapshotFileSchema = z.strictObject({
       key: z.string(),
       text: z.string(),
       kind: SourceStringKindSchema.optional(),
+      menu: MenuPlaceSchema.optional(),
     }),
   ),
   data: z.unknown(),
@@ -276,6 +283,10 @@ export function createProjectService(options: ProjectServiceOptions): ProjectSer
   const projectCacheDir = (game: GameModule, projectId: string): string =>
     resolveInside(paths.forGame('cache', game.folder), assertSafeSegment(projectId, 'projectId'));
 
+  /** Снимок прочитан нынешней версией чтения мода (`ModPipeline.isCurrent`). */
+  const isCurrent = (game: GameModule, snapshot: SourceSnapshot): boolean =>
+    game.pipeline?.isCurrent?.(snapshot) ?? true;
+
   async function readSnapshot(
     cacheDir: string,
   ): Promise<(SourceSnapshot & { entry: string | null; sha256: string }) | null> {
@@ -291,14 +302,20 @@ export function createProjectService(options: ProjectServiceOptions): ProjectSer
     projectId: string,
     source: { path: string; entry: string | null; digest: FileDigest },
     operation: OperationOptions,
+    /** Снимок прежней версии чтения тоже годится (перечитать мод нечем). */
+    keepStale = false,
   ): Promise<CachedSnapshot & { entry: string | null }> {
     const projectDir = projectCacheDir(game, projectId);
     const cacheDir = join(projectDir, source.digest.sha256);
+    const pipeline = pipelineOf(game);
     const cached = await readSnapshot(cacheDir);
-    if (cached !== null && (source.entry === null || cached.entry === source.entry)) {
+    if (
+      cached !== null &&
+      (source.entry === null || cached.entry === source.entry) &&
+      (keepStale || isCurrent(game, cached))
+    ) {
       return { snapshot: cached, cacheDir, entry: cached.entry };
     }
-    const pipeline = pipelineOf(game);
     return withTemp(async (tempDir) => {
       const modFile = await resolveModFile({
         sourcePath: source.path,
@@ -339,6 +356,20 @@ export function createProjectService(options: ProjectServiceOptions): ProjectSer
       if (fresh === null) throw new AppError('DATA_CORRUPT', 'Mod snapshot was not saved');
       return { snapshot: fresh, cacheDir, entry: modFile.entry };
     });
+  }
+
+  /** Просьбы к автору мода по снимку, который открыт в редакторе: мод заново не читается. */
+  async function menuRequestsOf(gameId: GameId, projectId: string): Promise<MenuAuthorFile[]> {
+    const game = games.get(gameId);
+    const pipeline = pipelineOf(game);
+    if (pipeline.menuRequests === undefined) return [];
+    const { project } = await repository.get(gameId, game.folder, projectId);
+    const sha256 = project.source.sha256;
+    if (sha256 === null) return [];
+    const cacheDir = join(projectCacheDir(game, project.id), sha256);
+    const snapshot = await readSnapshot(cacheDir);
+    if (snapshot === null) return [];
+    return pipeline.menuRequests({ snapshot, cacheDir, language: project.target.language });
   }
 
   function exchangeOf(game: GameModule): StringExchange {
@@ -410,15 +441,25 @@ export function createProjectService(options: ProjectServiceOptions): ProjectSer
     if (await sourceExists(source.path)) {
       operation.onProgress('hash', 0, 1);
       const digest = await hashFile(source.path, { signal: operation.signal });
+      let keepStale = false;
       if (beforeRead !== undefined) {
         const cached = await readSnapshot(join(projectCacheDir(game, projectId), digest.sha256));
         if (cached === null) await beforeRead();
+        // Снимок прежней версии чтения: без инструментов открывается он, с ними мод читается
+        // заново.
+        else if (!isCurrent(game, cached)) {
+          keepStale = await beforeRead().then(
+            () => false,
+            () => true,
+          );
+        }
       }
       const result = await snapshotFor(
         game,
         projectId,
         { path: source.path, entry: source.entry, digest },
         operation,
+        keepStale,
       );
       const stats = statsOf(game, stored.project, result.snapshot.strings);
       const changed =
@@ -546,9 +587,12 @@ export function createProjectService(options: ProjectServiceOptions): ProjectSer
       );
       return {
         project: current.stored.project,
-        strings: current.snapshot.strings.map(({ key, text, kind }) =>
-          kind === undefined ? { key, text } : { key, text, kind },
-        ),
+        strings: current.snapshot.strings.map(({ key, text, kind, menu }) => ({
+          key,
+          text,
+          ...(kind === undefined ? {} : { kind }),
+          ...(menu === undefined ? {} : { menu }),
+        })),
         original: current.snapshot.mod,
         sourceMissing: current.sourceMissing,
         ...(samples.isSample(current.stored.project.source.path) ? { sample: true } : {}),
@@ -598,6 +642,21 @@ export function createProjectService(options: ProjectServiceOptions): ProjectSer
         fileName: `${base}.${exchange.filter.extensions[0] ?? 'txt'}`,
         filter: exchange.filter,
       };
+    },
+
+    menuRequests: menuRequestsOf,
+
+    async saveMenuFile(gameId, projectId, owner, outputPath) {
+      if (!isAbsolute(outputPath)) throw new AppError('VALIDATION', 'Output path must be absolute');
+      const request = (await menuRequestsOf(gameId, projectId)).find(
+        (item) => item.owner.toLowerCase() === owner.toLowerCase(),
+      );
+      if (request === undefined) {
+        throw new AppError('NOT_FOUND', 'Nothing to add to the mod menu file', {
+          reason: 'no-menu-request',
+        });
+      }
+      await writeFileAtomic(outputPath, request.file);
     },
 
     async exportStrings(gameId, strings, outputPath) {
@@ -703,6 +762,7 @@ export function createProjectService(options: ProjectServiceOptions): ProjectSer
           strings: report.strings,
           translated: report.translated,
           sanitized: report.sanitized,
+          ...(report.menuFile === true ? { menuFile: true } : {}),
           revision: stored.project.revision,
           ...outcome,
         };

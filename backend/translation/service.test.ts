@@ -298,6 +298,65 @@ describe('задача авто-перевода', () => {
     await expect(job.promise).resolves.toMatchObject({ status: 'done', translated: 1 });
   });
 
+  it('прежний перевод — опорой модели: без тегов игры, свой у каждого варианта строки', async () => {
+    const engine = fakeEngine();
+    const text = 'Your <LSTag Tooltip="HitPoints">hit point</LSTag> maximum increases.';
+    const job = run(engine, [
+      {
+        key: 'a',
+        text,
+        reference: {
+          source: 'Your hit point maximum increases.',
+          translation:
+            'Ваш максимум <LSTag Tooltip="HitPoints">очков здоровья</LSTag> растёт.<br/>',
+        },
+      },
+      // Тот же текст без опоры — отдельный запрос: опора у каждого своя.
+      { key: 'b', text },
+      // Опора повторяет оригинал — это не перевод.
+      {
+        key: 'c',
+        text: 'Same text.',
+        reference: { source: 'Same text.', translation: 'Same text.' },
+      },
+    ]);
+    await expect(job.promise).resolves.toMatchObject({ translated: 3 });
+    const sent = engine.calls.flat();
+    expect(sent.filter((item) => item.text.startsWith('Your'))).toHaveLength(2);
+    expect(sent.find((item) => item.reference !== undefined)?.reference).toEqual({
+      source: 'Your hit point maximum increases.',
+      target: 'Ваш максимум очков здоровья растёт.<br>',
+    });
+    expect(sent.find((item) => item.text === 'Same text.')?.reference).toBeUndefined();
+  });
+
+  it('модель держится за прежний перевод и теряет метки — последний заход без него', async () => {
+    const seen: boolean[] = [];
+    const engine: TranslationEngine = {
+      id: 'ai',
+      limits: { maxItems: 1, maxChars: 10_000, concurrency: 1, contentRetries: 2 },
+      translate({ items }) {
+        const item = items[0] ?? { id: '', text: '' };
+        seen.push(item.reference !== undefined);
+        return Promise.resolve(
+          new Map([
+            [item.id, item.reference === undefined ? 'Ваш <g1>максимум</g1>.' : 'Ваш максимум.'],
+          ]),
+        );
+      },
+    };
+    const job = run(engine, [
+      {
+        key: 'a',
+        text: 'Your <LSTag Tooltip="X">maximum</LSTag>.',
+        reference: { source: 'Your maximum.', translation: 'Ваш максимум.' },
+      },
+    ]);
+    await expect(job.promise).resolves.toMatchObject({ translated: 1, failed: 0 });
+    expect(seen).toEqual([true, true, false]);
+    expect(job.translated().a).toBe('Ваш <LSTag Tooltip="X">максимум</LSTag>.');
+  });
+
   describe('память переводов', () => {
     const SHORT =
       'When you take damage from a creature you can see within [1], you can take a <LSTag Tooltip="ReactionActionPoint">Reaction</LSTag>.';

@@ -17,6 +17,7 @@ export type LessonId =
   | 'pack'
   | 'modpacks'
   | 'modpack'
+  | 'modpackChecks'
   | 'dictionary'
   | 'ai'
   | 'cloud';

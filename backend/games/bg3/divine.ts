@@ -21,7 +21,12 @@ export interface Divine {
     expression?: string,
     signal?: AbortSignal,
   ): Promise<void>;
-  create(sourceDir: string, pak: string, signal?: AbortSignal): Promise<void>;
+  /** Сборка пака; `priority` — приоритет пака (0–255), по умолчанию 0, как у Divine. */
+  create(
+    sourceDir: string,
+    pak: string,
+    options?: { priority?: number; signal?: AbortSignal },
+  ): Promise<void>;
   /** `.loca` → `.xml` или обратно, направление по расширению. */
   convertLoca(from: string, to: string, signal?: AbortSignal): Promise<void>;
 }
@@ -31,6 +36,15 @@ const RUNTIME_MISSING_RE =
 const FAILURE_RE = /^\[(FATAL|ERROR)\]/m;
 
 const MINUTE = 60_000;
+
+/**
+ * Приоритет пака перевода. Файл на одном пути в двух паках игра берёт из пака с большим
+ * приоритетом, а не из загруженного позже: у Fix Stragglers (приоритет 100) MCM брал blueprint
+ * мода, а не blueprint перевода с хэндлами (приоритет 0), и меню оставалось английским (декабрь
+ * 2026). У модов бывает 0, 21, 90, 100; у перевода — наибольший: его файлы должны перекрывать
+ * мод (blueprint) и русификаторы на тех же путях (сборка).
+ */
+export const TRANSLATION_PAK_PRIORITY = 255;
 
 export function createDivine(exe: string): Divine {
   async function run(
@@ -93,8 +107,24 @@ export function createDivine(exe: string): Divine {
         signal,
       );
     },
-    async create(sourceDir, pak, signal) {
-      await run(['-a', 'create-package', '-s', sourceDir, '-d', pak], 10 * MINUTE, signal);
+    async create(sourceDir, pak, options = {}) {
+      const priority = options.priority ?? 0;
+      if (!Number.isInteger(priority) || priority < 0 || priority > 255) {
+        throw new AppError('VALIDATION', 'Package priority is out of range', { priority });
+      }
+      await run(
+        [
+          '-a',
+          'create-package',
+          '-s',
+          sourceDir,
+          '-d',
+          pak,
+          ...(priority === 0 ? [] : ['--package-priority', String(priority)]),
+        ],
+        10 * MINUTE,
+        options.signal,
+      );
       await expectFile(pak, 'create-package');
     },
     async convertLoca(from, to, signal) {

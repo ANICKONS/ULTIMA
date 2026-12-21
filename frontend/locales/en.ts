@@ -80,6 +80,8 @@ export const en: Messages = {
       editor: 'This is the editor, where strings get translated. Shall I show you how it works?',
       modpacks: 'Whole modpacks get translated here. Shall I show you where to start?',
       modpack: 'This is the modpack screen. Shall I show you what’s where?',
+      modpackChecks:
+        'Mod translations can have mistakes. Shall I show you how to find and fix them?',
       dictionary: 'This is the game dictionary. Want me to show how it helps translating?',
     },
     center: {
@@ -125,6 +127,7 @@ export const en: Messages = {
       pack: 'Packing a translation',
       modpacks: 'Modpack translation',
       modpack: 'Modpack screen',
+      modpackChecks: 'Modpack checks',
       dictionary: 'Dictionary',
       ai: 'Local AI',
       cloud: 'Cloud AI',
@@ -140,14 +143,28 @@ export const en: Messages = {
       review: 'Keep, fix or redo',
       pack: 'An archive or straight into the game',
       modpacks: 'Source, profiles and folders',
-      modpack: 'Mods, strings and the pak',
+      modpack: 'Mods, tabs, strings and the pak',
+      modpackChecks: 'Mistakes, “Fix” and changes',
       dictionary: 'Game names and your own',
       ai: 'Ollama and models',
       cloud: 'Service, key and model',
     },
     beaconNew: 'New',
     beaconGotIt: 'Got it',
-    beacons: {} as Record<string, { title: string; text: string }>,
+    beacons: {
+      menuParts: {
+        title: 'Mod settings menu',
+        text: 'Settings menu (MCM) strings are now separate from the mod texts and follow the order of the menu itself: you can see which tab and setting each one belongs to.',
+      },
+      modpackMenus: {
+        title: 'Mod menus',
+        text: 'Settings menu (MCM) strings of every mod in the modpack are gathered here. On the right, a string shows its whole menu item the way the game will.',
+      },
+      modpackChecks: {
+        title: 'Checks and fixing',
+        text: 'Translation errors are gathered on this tab. “Fix automatically” moves tags and numbers from the original into the translation by itself, and modpack authors also get “Fix with AI”.',
+      },
+    } as Record<string, { title: string; text: string }>,
     path: {
       take: 'Take me there',
       where: {
@@ -371,6 +388,10 @@ export const en: Messages = {
           title: 'Filters',
           text: 'No need to search by eye: keep only what you need, **“Untranslated”**, bookmarks or **“Auto-translated”**. The number shows how many.',
         },
+        parts: {
+          title: 'Texts and menu',
+          text: 'This mod has a **settings menu** (MCM). Its strings are on their own tab, in the order of the menu itself and labelled with what they are: a tab, a setting, a tooltip.\nFilters work inside the selected tab.',
+        },
         search: {
           title: 'Search',
           text: 'Finds a word in both the original and the translation: handy for fixing one name everywhere. [[Ctrl+F]] jumps right here.',
@@ -571,19 +592,28 @@ export const en: Messages = {
       modpack: {
         mods: {
           title: 'Modpack mods',
-          text: 'On the left are all the mods by category. Pick a mod or category and the table keeps only their strings.',
+          text: 'On the left is the whole modpack: MO2 sections and the mods in them. Click a section or a mod and the table keeps only their strings.\nThe number shows how many strings still need translating.',
+        },
+        menus: {
+          title: 'Mod menus',
+          text: 'And here are the strings of the **mod settings menus** (MCM): tabs, settings, tooltips. They’re apart from the mod texts and follow the order of the menu itself.',
         },
         filters: {
-          title: 'What to translate',
-          text: 'What isn’t translated yet, what changed after a modpack update and what’s done. The number shows how many strings.',
+          title: 'Tabs',
+          text: '**“Needs translation”**, **“Translated”** and **“Checks”** split the strings by state, and below the line are refinements, like only the strings that changed. A refinement has the colour of its strings’ dot.\nOn the right you see where you are: the whole modpack, a section or a mod.',
         },
         rows: {
           title: 'Strings',
-          text: 'Edit translations right in the table, they save by themselves. Click a string to see which mod it comes from.',
+          text: 'Translations are edited right in the table and save by themselves. Under a string it says what’s up with it: the mod translation is outdated, the original changed. Buttons show up on hover.\nClick a string and I’ll show the details.',
+          hint: 'click any string',
+        },
+        detail: {
+          title: 'Details',
+          text: 'On the right is everything about the string: what’s up in one sentence, the original (or **“Was”** and **“Now”**), the mod translation and **“What to do”**.\nAt the bottom is the game dictionary for this string.',
         },
         auto: {
           title: 'Modpack auto-translate',
-          text: 'Translates the whole modpack at once. It’s available to modpack authors with a Discord role.',
+          text: 'Translates the queue of the selected branch at once: the whole modpack, a section or a mod. Right after you click it shows **“Preparing…”** while the model loads.\nIt’s available to modpack authors with a Discord role.',
         },
         packName: {
           title: 'Translation pak',
@@ -591,11 +621,40 @@ export const en: Messages = {
         },
         pack: {
           title: 'Packing',
-          text: 'An archive is for sharing the translation. A modpack from MO2 also has [[Into MO2]]: the translation goes in as a separate mod at the end of the list.',
+          text: 'An archive is for sharing the translation. A modpack from MO2 also has [[To MO2]]: the translation goes in as a separate mod at the end of the list.',
         },
         rescan: {
           title: 'Rescan',
-          text: 'Modpack updated? Rescan it: ULTIMA shows what changed, and the translation stays.',
+          text: 'Modpack updated? Rescan it: ULTIMA shows what changed, and the translation stays.\nHow to find and fix mistakes in translations is in the **“Modpack checks”** lesson.',
+        },
+      },
+      modpackChecks: {
+        tab: {
+          title: 'Checks',
+          text: 'Here are the strings where ULTIMA sees a mistake: broken tags, a mod translation made for an older text, a translation identical to the original.\nOpen the tab.',
+          clean:
+            'Here are the strings where ULTIMA sees a mistake: broken tags, a mod translation made for an older text. Right now there are **no mistakes**, but look here after the modpack updates.\nOpen the tab.',
+          hint: 'click [[Checks]]',
+        },
+        reasons: {
+          title: 'What’s wrong',
+          text: 'Below the line the strings are grouped by their main mistake: **wrong markup**, **same as the original**, **for an older text**, **different styling**. Click a refinement and only those strings stay.',
+        },
+        fix: {
+          title: 'Fix',
+          text: '[[Fix automatically]] moves the tags and numbers of the new original into the translation by itself. Mod translations that still look right become **drafts**: worth a check.\nModpack authors also get [[Fix with AI]]: the AI translates the string again, leaning on the previous translation.',
+        },
+        row: {
+          title: 'One string at a time',
+          text: 'You can also decide one by one: under a string with a mistake there’s [[Fix]], [[Keep]] the mod translation as it is, or [[AI fix]]. The details on the right show what exactly is broken.',
+        },
+        fixed: {
+          title: 'Fixed',
+          text: 'Everything fixed gathers in **“Translated → Fixed”**. Look it over and click [[Keep all]] if it’s all right.',
+        },
+        changes: {
+          title: 'Changes',
+          text: 'After a rescan this shows what changed in the modpack: new, changed and removed strings, with **“Was”** and **“Now”**. From there you can jump to the string itself.',
         },
       },
       dictionary: {
@@ -1049,6 +1108,19 @@ export const en: Messages = {
     auto: {
       panelEngine: 'Engine',
       panelTranslate: 'Translation',
+      repair: {
+        title: 'Fix',
+        start: 'Fix',
+        points: [
+          'Keeps the good wording of the earlier translation',
+          'Places tags and placeholders as in the original',
+          'Translates what changed in the original',
+          'The result is drafts to review',
+        ],
+        googleText: 'No reference: translates again from scratch',
+        googleHint:
+          'Google does not see the earlier translation and translates from scratch. Local or cloud AI is better for fixing.',
+      },
       google: 'Google Translate',
       googleText: 'Free, over the internet',
       local: 'Local AI',
@@ -1080,6 +1152,8 @@ export const en: Messages = {
       lockTitle: 'Auto-translate is for members',
       lockText: 'Sign in with Discord to get auto-translate and new ULTIMA features. It is free.',
       countLabel: (count) => (count === 1 ? 'untranslated line' : 'untranslated lines'),
+      noHandle: (count: number) => `Strings without a translation key · ${count}`,
+      noHandleHint: 'If translated, the pack will not show in the game mod list',
       skipNote: 'Translated, hidden and technical lines stay untouched',
       redoLabel: (count) => (count === 1 ? 'AI draft' : 'AI drafts'),
       redoCaption: 'The draft is replaced with a new translation',
@@ -1128,6 +1202,64 @@ export const en: Messages = {
         engine: 'the service did not translate this line',
       },
     },
+  },
+  // Mod settings menu (MCM): menu strings in the editor and in modpacks.
+  menu: {
+    title: 'Settings menu',
+    hint: 'Texts of the mod settings menu (MCM): tabs, settings, tooltips and list options, in the order of the menu itself.',
+    modTexts: 'Mod texts',
+    modTextsHint: 'Texts of the mod itself: dialogues, items, spells',
+    partsLabel: 'Which strings to show',
+    root: 'Mod page',
+    all: 'Mod menus',
+    allHint: 'Mod settings menu (MCM) strings in the whole modpack, in the menu order of each mod',
+    kinds: { mod: 'Mod', tab: 'Tab', section: 'Section', setting: 'Setting' },
+    fields: {
+      name: 'name',
+      description: 'description',
+      tooltip: 'tooltip',
+      choice: 'option',
+      label: 'button',
+      'confirm-title': 'dialog: title',
+      'confirm-message': 'dialog: text',
+      'confirm-ok': 'dialog: “yes”',
+      'confirm-cancel': 'dialog: “no”',
+    },
+    modDescription: 'Mod description',
+    choice: (index, count) => `option ${index} of ${count}`,
+    quoted: (name) => `“${name}”`,
+    card: 'In the settings menu',
+    cardHint:
+      'This is how the item will look in the menu: translated fields in your language, the rest in the original for now. The field of this string is highlighted.',
+    cardEmpty: 'Empty',
+    confirm: 'Confirmation dialog',
+    noHandle: {
+      row: 'The mod menu file has no translation key for this string. If you translate it, the pack will replace the menu file, and the game will not show the translation in its mod list.',
+      count: (count) => `${count} ${count === 1 ? 'string' : 'strings'} without a translation key`,
+      hidden: 'The translation will not show in the game mod list',
+      hint: 'Strings without a translation key in the mod menu file can only be translated by replacing that file, and then the game does not show the translation in its mod list. If the mod author adds the keys, no replacement is needed.',
+      card: 'No translation key in the mod menu file: with this string translated, the pack will not show in the game mod list.',
+      ask: 'Ask the author',
+      askHint: 'Prepare a message to the mod author: which keys to add to the menu file',
+    },
+    author: {
+      title: 'Ask the mod author',
+      text: (count) =>
+        `The mod menu file has no translation key for ${count} ${count === 1 ? 'string' : 'strings'}. They can only be translated by replacing that file, and then the game does not show the translation in its mod list.`,
+      after:
+        'The author only needs to add the keys: nothing changes for players. When you open the new version of the mod, ULTIMA will see the keys itself: the marks go away and the translation stays.',
+      letter: 'Message in English: for example, a private message to the author on the mod page',
+      copy: 'Copy the message',
+      copied: 'Message copied',
+      save: 'Save the menu file…',
+      saveHint:
+        'The mod menu file with the keys added: you can send it to the author with the message',
+      saved: 'Menu file saved',
+      empty: 'The menu file already has all translation keys.',
+    },
+    packedHidden: 'The translation will not show in the game mod list',
+    packedHiddenText:
+      'The pack replaces the mod menu file: without it, strings without a translation key cannot be translated. If the mod author adds the keys, no replacement is needed (“Ask the author” in “Settings menu”).',
   },
   integration: {
     title: 'Game integration',
@@ -1277,6 +1409,9 @@ export const en: Messages = {
     coverage: (done, total) =>
       `Translated ${done.toLocaleString('en')} of ${total.toLocaleString('en')}`,
     fromMods: (count) => `From mods: ${count.toLocaleString('en')}`,
+    mcm: (count) => `Mod menus: ${count.toLocaleString('en')}`,
+    mcmHint:
+      'Texts of mod settings menus (MCM) that are not in the mods’ localization. Translated ones go into the translation pak together with the mod’s menu.',
     changed: (count) => `Changed in modpack: ${count.toLocaleString('en')}`,
     stale: (count) => `Outdated in mods: ${count.toLocaleString('en')}`,
     failed: (count) => `Failed: ${count.toLocaleString('en')}`,
@@ -1294,6 +1429,8 @@ export const en: Messages = {
     nothing: 'Everything is translated',
     failedText: (count) =>
       `${count.toLocaleString('en')} ${count === 1 ? 'string' : 'strings'} failed: the next run retries them.`,
+    redoFailedText: (count) =>
+      `${count.toLocaleString('en')} ${count === 1 ? 'string' : 'strings'} could not be translated again: the previous draft stays.`,
     busy: 'The modpack is already being processed',
     open: 'Open',
     remove: 'Delete project',
@@ -1373,17 +1510,127 @@ export const en: Messages = {
       noMods: 'No mods found',
       search: 'Search strings',
       progress: 'Done',
+      pack: (name) => `Pak: ${name}`,
+      modQueued: (count) => `Needs translation: ${count.toLocaleString('en')}`,
+      modDone: 'All translated',
+      viewsLabel: 'Which strings to show',
+      views: {
+        all: 'All',
+        queued: 'Needs translation',
+        done: 'Translated',
+        checks: 'Checks',
+        changes: 'Changes',
+      },
+      viewHints: {
+        all: 'All strings of the mods picked on the left',
+        queued: 'Strings that still need a translation',
+        done: 'Your translation, the game’s and translations from mods',
+        checks: 'Strings where the program sees an error',
+        changes: 'What changed in the modpack since earlier scans',
+      },
       filters: {
         all: 'All',
         queued: 'Needs translation',
-        changed: 'Changed',
-        stale: 'Outdated in mods',
+        todo: 'Untranslated',
+        changed: 'Original changed',
+        stale: 'Mod translation outdated',
         failed: 'Failed',
+        done: 'Translated',
         machine: 'Auto-translated',
+        fixed: 'Fixed',
+        mine: 'Yours',
+        official: 'From the game',
         native: 'From mods',
+        checks: 'Checks',
+        'check-failed': 'Failed',
+        'check-markup': 'Wrong markup',
+        'check-copy': 'Same as original',
+        'check-outdated': 'For an older text',
+        'check-style': 'Different formatting',
+      },
+      filterHints: {
+        todo: 'Strings that have no translation yet',
+        changed: 'The mod author changed the original after it was translated',
+        stale: 'The mod translation was made for an older text or has an error',
+        failed: 'Auto-translate could not translate these strings',
+        machine: 'Auto-translate drafts: look them over and keep the right ones',
+        fixed: 'Fixed with “Fix” or with AI, including drafts of fixes: see how it turned out',
+        mine: 'Translated by you, kept by you or taken from translation memory',
+        official: 'Translation from the game’s own files',
+        native: 'Translation taken from the modpack’s mods',
+        'check-failed': 'Auto-translate could not translate these strings',
+        'check-markup': 'Tags or placeholders of the translation differ from the original',
+        'check-copy':
+          'The translation is the same as the original or has no letters of the target language',
+        'check-outdated': 'The mod translation was made for the previous text of the original',
+        'check-style': 'Game tags are in place, but italics, bold or line breaks differ',
+      },
+      fix: {
+        label: 'Fix automatically',
+        none: 'Nothing to fix automatically here: the rest needs translating again or editing by hand.',
+        short: 'Fix',
+        hint: 'Carry the markup and numbers of the new original into the translation, insert missing tags. Nothing else is touched.',
+        hintDrafts: (count) =>
+          `${count.toLocaleString('en')} mod ${count === 1 ? 'translation becomes a draft' : 'translations become drafts'} to review: the original was edited after translating, or only the formatting differs.`,
+        done: (count) =>
+          `Fixed ${count.toLocaleString('en')} ${count === 1 ? 'string' : 'strings'}`,
+        drafts: (count) =>
+          `To review: ${count.toLocaleString('en')} mod ${count === 1 ? 'translation' : 'translations'}`,
+        draftsText:
+          'They are in “Translated → Fixed”: keep the right ones, translate the rest again.',
+        review: 'To drafts',
+        nothing: 'Nothing to fix automatically here',
+      },
+      row: {
+        changed: 'Original changed',
+        staleOutdated: 'Mod translation outdated',
+        staleBroken: 'Mod translation has an error',
+        failed: (reason) => `Failed: ${reason}`,
+        issue: {
+          outdated: 'Made for an older text',
+          markup: 'Wrong markup',
+          style: 'Different formatting',
+          untranslated: 'Same as the original',
+          script: 'No letters of the target language',
+        },
+        native: (mod) => `Translation from “${mod}”`,
+        fixDraft: 'Mod translation to review',
+        repairDraft: 'Fixed with AI: review it',
+        fixDraftHint:
+          'The mod translation looks right: the original was edited after it, but numbers and tags match, or only the formatting differs. Check it.',
+        previous: 'Previous translation',
+        inMod: 'In the mod',
+        fix: 'Fix',
+        fixHint: 'Carry the markup or numbers of the new original into the translation',
+        useEarlier: 'Use previous',
+        useEarlierHint: 'Put the previous translation into the field to edit it',
+        keepNative: 'Keep',
+        keepNativeHint: 'Keep the mod translation as is: the string counts as translated',
+        redo: 'Again',
+        redoHint: 'Translate this string again, with another engine if you like',
       },
       columns: { original: 'Original', translation: 'Translation' },
+      scopeLabel: 'What the table shows',
+      preparing: {
+        label: 'Preparing…',
+        hint: 'Gathering the dictionary and translation memory and starting the model. A local model may need up to a minute.',
+      },
+      bulkLabel: 'Actions for all strings on screen',
+      repair: {
+        action: 'Fix with AI',
+        short: 'AI fix',
+        hint: 'The AI translates the string again based on the earlier translation: it keeps the good wording and fixes the tags and whatever changed in the original. The result is a draft to review.',
+        label: (count) => (count === 1 ? 'string to fix' : 'strings to fix'),
+        note: 'The AI (local or cloud) keeps the wording of the earlier translation and fixes the tags and what changed; Google Translate ignores it and translates from scratch. The result is drafts to review; if it fails, the string stays as it was.',
+        nothing: 'Nothing to fix here',
+        running: (percent) => `Fixing ${percent}%`,
+        failedText: (count) =>
+          `${count.toLocaleString('en')} ${count === 1 ? 'string' : 'strings'} could not be fixed and stayed as they were.`,
+      },
+      clearAllHint:
+        'Clear all: the translation of the strings on screen is removed, they go back to the queue',
       emptyRows: 'No strings here',
+      emptyChecks: 'No errors found',
       emptySearch: 'Nothing found',
       noTranslation: 'No translation',
       was: 'was',
@@ -1391,8 +1638,8 @@ export const en: Messages = {
       states: {
         translated: 'Translated',
         native: 'Mod translation',
-        changed: 'Changed',
-        stale: 'Outdated in mod',
+        changed: 'Original changed',
+        stale: 'Mod translation outdated',
         failed: 'Failed',
         todo: 'No translation',
       },
@@ -1400,31 +1647,52 @@ export const en: Messages = {
         official: 'From the game',
         memory: 'Translation memory',
         ai: 'AI draft',
-        manual: 'Edit',
+        manual: 'Your translation',
         reviewed: 'Kept by you',
         native: 'Mod translation',
+        fixed: 'Fixed automatically',
+        repaired: 'Fixed with AI',
       },
       detail: {
         empty: 'Pick a string to see the comparison',
         close: 'Close',
-        english: 'English',
-        version: (version) => `version ${version}`,
-        previous: 'English was',
+        english: 'Original',
+        previous: 'Was',
         now: 'Now',
-        previousTranslation: 'Our translation of the previous text',
+        previousTranslation: 'Previous translation',
         translation: 'Translation',
+        problems: 'What’s wrong with the translation',
+        nativeOwn: 'Mod translation',
         native: (mod) => `Translation from “${mod}”`,
-        nativeVersions: (native, english) =>
-          `Made for version ${native}, English is now ${english}`,
         issues: {
-          outdated: 'Made for an older English text',
+          outdated: 'Made for the previous text of the original',
           markup: 'Tags or placeholders differ from the original',
-          untranslated: 'Same as the original',
+          style: 'Different formatting: italics, bold or line breaks differ from the original',
+          untranslated: 'Not translated: same as the original',
           script: 'No letters of the target language',
         },
-        queued: 'The string is queued for translation.',
-        vanilla: 'The string changes a text of the game itself',
-        key: 'String key',
+        explain: {
+          native: 'The translation comes from a mod of the modpack and shows no errors.',
+          changed:
+            'The mod author changed the original after it was translated. See what changed, then use the previous translation or translate again.',
+          stale:
+            'The mod translation was made for an older text or has an error. You can keep it, but translating again is better.',
+          failed: 'Auto-translate could not translate this string.',
+          todo: 'The string is waiting for a translation.',
+        },
+        failedBecause: (reason) =>
+          `Auto-translate could not translate this string: ${reason}. Translate it again or by hand.`,
+        staleMarkup:
+          'The mod translation has wrong tags or placeholders and may show up broken in the game. Better translate it again.',
+        staleOutdated:
+          'The mod updated the original but not its translation. Compare them: if the meaning is the same, keep the mod translation.',
+        staleStyle:
+          'The mod translation has different formatting: italics, bold or line breaks. The text is likely right, so you can keep it.',
+        actions: 'What to do',
+        vanilla: 'Changes a game text',
+        vanillaHint: 'A string of the game itself: the mod changes its text',
+        key: 'Copy the string key',
+        keyShort: 'Key',
         copied: 'Key copied',
       },
       queueLabel: (count) => (count === 1 ? 'string queued' : 'strings queued'),
@@ -1432,6 +1700,8 @@ export const en: Messages = {
       scopeAll: 'In the whole modpack',
       scopeCategory: (name) => `In category “${name}”`,
       scopeMod: (name) => `In mod “${name}”`,
+      scopeMenu: 'In mod menus',
+      scopeModMenu: (name) => `In the menu of mod “${name}”`,
       packSettings: {
         title: 'Translation pak',
         subtitle: 'Mod name and modpack revision',
@@ -1443,24 +1713,19 @@ export const en: Messages = {
         hint: 'Vortex tells mods apart by the pak file name, so pick the name before the first release. The UUID stays the same: updates remain the same mod.',
         save: 'Save',
       },
-      edit: {
-        useEarlier: 'Use the earlier translation',
-      },
-      views: { rows: 'Strings', changes: 'Changes' },
       decide: {
         keepNative: 'Keep the mod translation',
-        retranslate: 'Translate again',
+        retranslate: 'Back to the queue',
         review: 'Keep',
         retranslateHint:
-          'The string goes back to the queue: game texts and memory no longer fill it.',
-        keepNativeAll: (count) => `Keep mod translations · ${count.toLocaleString('en')}`,
-        reviewAll: (count) => `Keep all · ${count.toLocaleString('en')}`,
+          'The translation is removed and the string goes back to the auto-translate queue: game texts and memory no longer fill it.',
+        keepNativeLabel: 'Keep mod translations',
+        keepNativeShort: 'Keep',
+        keepNativeHint:
+          'Take the mod translations of every string in this refinement as is, despite the issues',
         keepTitle: 'Keep mod translations?',
         keepText: (count) =>
-          `${count.toLocaleString('en')} ${count === 1 ? 'string gets' : 'strings get'} the translation from the mod, although the analyzer found issues in it. “Translate again” puts them back in the queue.`,
-        reviewTitle: 'Keep all drafts?',
-        reviewText: (count) =>
-          `${count.toLocaleString('en')} ${count === 1 ? 'AI draft becomes' : 'AI drafts become'} your translation: auto-translate won’t touch them again.`,
+          `${count.toLocaleString('en')} ${count === 1 ? 'string gets' : 'strings get'} the translation from the mod, although the analyzer found issues in it. “Back to the queue” puts a string back.`,
         apply: 'Apply',
         clear: 'Clear',
         clearTitle: 'Clear the translation?',

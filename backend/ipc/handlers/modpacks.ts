@@ -85,6 +85,39 @@ export function registerModpackHandlers(router: IpcRouter, deps: ModpackHandlerD
     deps.shell.showItemInFolder(path);
     return {};
   });
+  router.handle('modpacks:menuRequests', async ({ gameId, modpackId }) => ({
+    requests: (await deps.modpacks.menuRequests(gameId, modpackId)).map(
+      ({ owner, mod, strings, letter }) => ({ owner, mod, strings, letter }),
+    ),
+  }));
+  router.handle('modpacks:saveMenuFile', async ({ gameId, modpackId, owner }) => {
+    const request = (await deps.modpacks.menuRequests(gameId, modpackId)).find(
+      (item) => item.owner.toLowerCase() === owner.toLowerCase(),
+    );
+    if (request === undefined) {
+      throw new AppError('NOT_FOUND', 'Nothing to add to the mod menu file', {
+        reason: 'no-menu-request',
+      });
+    }
+    const window = deps.window();
+    const options = {
+      title: request.fileName,
+      defaultPath: join(lastOutputDir, request.fileName),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    };
+    const result =
+      window === null
+        ? await deps.dialog.showSaveDialog(options)
+        : await deps.dialog.showSaveDialog(window, options);
+    if (result.canceled || result.filePath === undefined || result.filePath === '') {
+      throw new AppError('ABORTED', 'Dialog was closed');
+    }
+    const path = result.filePath;
+    await deps.modpacks.saveMenuFile(gameId, modpackId, request.owner, path);
+    outputs.add(path.toLowerCase());
+    lastOutputDir = join(path, '..');
+    return { path };
+  });
   router.handle('modpacks:edit', ({ gameId, modpackId, key, text }) =>
     deps.modpacks.edit(gameId, modpackId, key, text),
   );
@@ -102,7 +135,18 @@ export function registerModpackHandlers(router: IpcRouter, deps: ModpackHandlerD
   );
   router.handle(
     'modpacks:translate',
-    async ({ gameId, modpackId, jobId, engine, model, provider, scope }) => {
+    async ({
+      gameId,
+      modpackId,
+      jobId,
+      engine,
+      model,
+      provider,
+      scope,
+      noHandle,
+      redo,
+      repair,
+    }) => {
       // Авто-перевод сборок — разработчику и авторам сборок (роль на Discord-сервере ULTIMA).
       if (!deps.account.modpacks()) {
         throw new AppError('TIER_REQUIRED', 'Modpack auto-translation is not available', {
@@ -120,6 +164,9 @@ export function registerModpackHandlers(router: IpcRouter, deps: ModpackHandlerD
             ...(provider === undefined ? {} : { provider }),
           },
           scope,
+          ...(redo === undefined ? {} : { redo }),
+          ...(repair === undefined ? {} : { repair }),
+          ...(noHandle === true ? { noHandle } : {}),
           signal: operation.signal,
           onJob: (job) => deps.events.publish('modpacks:progress', { gameId, modpackId, job }),
         });

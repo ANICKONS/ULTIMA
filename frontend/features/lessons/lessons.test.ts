@@ -15,6 +15,7 @@ import { accountStore } from '../account/account-store';
 import { aiStore } from '../ai/ai-store';
 import { sessionStore } from '../editor/editor-session';
 import { createEditorStore } from '../editor/editor-store';
+import { activeWorkspace } from '../modpacks/workspace/workspace-store';
 import { placeCard } from './placement';
 import { parseRich, richLength, richPlain } from './rich-text';
 import {
@@ -97,9 +98,19 @@ const official = (
   user: 0,
 });
 
-/** Открытый в редакторе проект: строки One, Two, Three; `translated` — сколько переведено. */
+/**
+ * Открытый в редакторе проект: строки One, Two, Three; `translated` — сколько переведено.
+ * `menu` — Three — строка меню настроек мода (MCM); `machineKeys` — черновики ИИ по ключам.
+ */
 function openProject(
-  options: { translated?: number; machine?: number; language?: string; sample?: boolean } = {},
+  options: {
+    translated?: number;
+    machine?: number;
+    machineKeys?: string[];
+    menu?: boolean;
+    language?: string;
+    sample?: boolean;
+  } = {},
 ) {
   const keys = ['h1', 'h2', 'h3'];
   const translations = Object.fromEntries(
@@ -120,7 +131,7 @@ function openProject(
       bookmarked: [],
       hidden: [],
       technical: {},
-      machine: keys.slice(0, options.machine ?? 0),
+      machine: options.machineKeys ?? keys.slice(0, options.machine ?? 0),
     },
     custom: [],
     stats: { total: 3, translated: options.translated ?? 0 },
@@ -129,10 +140,25 @@ function openProject(
     strings: [
       { key: 'h1', text: 'One' },
       { key: 'h2', text: 'Two' },
-      { key: 'h3', text: 'Three' },
+      options.menu === true
+        ? {
+            key: 'h3',
+            text: 'Three',
+            menu: {
+              kind: 'setting' as const,
+              item: 'mod/setting:three',
+              name: 'Three',
+              path: [],
+              pathKinds: [],
+              field: 'name' as const,
+              order: 0,
+            },
+          }
+        : { key: 'h3', text: 'Three' },
     ],
     project,
-    schedule: () => undefined,
+    // С меню сводка нужна сразу: урок переключает часть списка.
+    schedule: options.menu === true ? (run) => run() : () => undefined,
   });
   sessionStore.set({
     gameId: 'bg3',
@@ -222,7 +248,11 @@ describe('уроки: реестр и тексты', () => {
 
   it('уроки по возможностям игры: у MSC нет сборок, у игры без ИИ нет авто-перевода и проверки', () => {
     expect(lessonsOf('modpacks', msc)).toEqual([]);
-    expect(lessonsOf('modpacks', bg3).map((lesson) => lesson.id)).toEqual(['modpacks', 'modpack']);
+    expect(lessonsOf('modpacks', bg3).map((lesson) => lesson.id)).toEqual([
+      'modpacks',
+      'modpack',
+      'modpackChecks',
+    ]);
     const noAi: GameDescriptor = { ...msc, features: { ...msc.features, autoTranslate: false } };
     const course = lessonsOf('first', noAi).map((lesson) => lesson.id);
     expect(course).not.toContain('auto');
@@ -633,6 +663,7 @@ describe('уроки: «Пропустить» на каждом шаге', () =
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    activeWorkspace.set(null);
     world.integration = null;
     world.modpacks = null;
     world.anchors = new Set();
@@ -819,6 +850,110 @@ describe('уроки: «Пропустить» на каждом шаге', () =
       s.review.filter.title,
       s.review.row.title,
     ]);
+  });
+
+  it('«Черновики ИИ»: черновики только в меню настроек — урок открывает эту часть списка', () => {
+    const store = openProject({ translated: 3, machineKeys: ['h3'], menu: true });
+    expect(store.getSummary()).toMatchObject({ part: 'mod', view: { machine: 0 } });
+    stepsOf(LESSON_BY_ID.review, bg3)[0]?.onShow?.();
+    expect(store.getSummary()).toMatchObject({ part: 'menu', view: { machine: 1 } });
+  });
+
+  it('«Редактор»: у мода с меню настроек — шаг про вкладки «Тексты мода» и «Меню настроек»', () => {
+    openProject({ translated: 1, menu: true });
+    on(
+      'editor.table',
+      'editor.progress',
+      'editor.filters',
+      'editor.parts',
+      'editor.search',
+      'editor.side',
+      'editor.tab.dictionary',
+      'editor.tab.checks',
+      'editor.auto',
+      'editor.pack',
+    );
+    const seen = titles(skipThrough(stepsOf(LESSON_BY_ID.editor, bg3)));
+    expect(seen.slice(0, 5)).toEqual([
+      s.editor.table.title,
+      s.editor.progress.title,
+      s.editor.filters.title,
+      s.editor.parts.title,
+      s.editor.search.title,
+    ]);
+  });
+
+  it('«Экран сборки»: строки — нажать, подробности — если открыли; меню модов — если оно есть', () => {
+    on(
+      'modpack.mods',
+      'modpack.filters',
+      'modpack.rows',
+      'modpack.packName',
+      'editor.pack',
+      'modpack.rescan',
+    );
+    const steps = stepsOf(LESSON_BY_ID.modpack, bg3);
+    expect(titles(skipThrough(steps))).toEqual([
+      s.modpack.mods.title,
+      s.modpack.filters.title,
+      s.modpack.rows.title,
+      s.modpack.packName.title,
+      s.modpack.pack.title,
+      s.modpack.rescan.title,
+    ]);
+    // Нажать на строку — шаг-действие: сделано, когда справа открылись подробности.
+    const rows = steps.find((step) => step.target === 'modpack.rows');
+    expect(rows?.action?.done()).toBe(false);
+    on(...[...world.anchors], 'modpack.detail', 'modpack.menus', 'modpack.auto');
+    expect(rows?.action?.done()).toBe(true);
+    // Подробности уже открыты — нажимать незачем.
+    expect(rows?.variant?.()).toEqual({ action: undefined });
+    expect(titles(skipThrough(stepsOf(LESSON_BY_ID.modpack, bg3)))).toEqual([
+      s.modpack.mods.title,
+      s.modpack.menus.title,
+      s.modpack.filters.title,
+      s.modpack.rows.title,
+      s.modpack.detail.title,
+      s.modpack.auto.title,
+      s.modpack.packName.title,
+      s.modpack.pack.title,
+      s.modpack.rescan.title,
+    ]);
+    expect(LESSON_BY_ID.modpack.version).toBe(3);
+  });
+
+  it('«Проверка сборки»: вкладку не открыли — уточнений и кнопок не ждём; ошибок нет — так и сказать', () => {
+    on(
+      'modpack.view.checks',
+      'modpack.refine',
+      'modpack.bulk',
+      'modpack.rows',
+      'modpack.view.done',
+      'modpack.changes',
+    );
+    expect(titles(skipThrough(stepsOf(LESSON_BY_ID.modpackChecks, bg3)))).toEqual([
+      s.modpackChecks.tab.title,
+      s.modpackChecks.row.title,
+      s.modpackChecks.fixed.title,
+      s.modpackChecks.changes.title,
+    ]);
+    // «Проверка» открыта: вкладка сделана, дальше — что не так и «Исправить».
+    const screen = (filter: string, checks: number) =>
+      activeWorkspace.set({ store: { get: () => ({ filter, counts: { checks } }) } } as never);
+    screen('check-markup', 3);
+    const steps = stepsOf(LESSON_BY_ID.modpackChecks, bg3);
+    expect(steps[0]?.action?.done()).toBe(true);
+    expect(titles(skipThrough(steps))).toEqual([
+      s.modpackChecks.tab.title,
+      s.modpackChecks.reasons.title,
+      s.modpackChecks.fix.title,
+      s.modpackChecks.row.title,
+      s.modpackChecks.fixed.title,
+      s.modpackChecks.changes.title,
+    ]);
+    screen('all', 0);
+    expect(steps[0]?.variant?.()).toEqual({ text: s.modpackChecks.tab.clean });
+    expect(steps[0]?.action?.done()).toBe(false);
   });
 
   it('«Словарь»: без игры — «Позже», и урок идёт дальше', () => {

@@ -125,6 +125,14 @@ export function useProjectActions(gameId: GameId) {
         if (report.sanitized > 0) {
           toast({ tone: 'warning', title: t.projects.sanitized(report.sanitized) });
         }
+        if (report.menuFile === true) {
+          toast({
+            tone: 'info',
+            title: t.menu.packedHidden,
+            message: t.menu.packedHiddenText,
+            lifeMs: 9000,
+          });
+        }
         return report;
       } catch (error) {
         fail(error);
@@ -164,6 +172,14 @@ ull — не вышло. */
         }
         if (result.sanitized > 0) {
           toast({ tone: 'warning', title: t.projects.sanitized(result.sanitized) });
+        }
+        if (result.menuFile === true) {
+          toast({
+            tone: 'info',
+            title: t.menu.packedHidden,
+            message: t.menu.packedHiddenText,
+            lifeMs: 9000,
+          });
         }
         return result;
       } catch (error) {

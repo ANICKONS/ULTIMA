@@ -111,6 +111,38 @@ describe('облачная модель (API OpenAI)', () => {
     });
   });
 
+  it('прежний перевод строки — полем reference и правилом в подсказке, только если он есть', async () => {
+    const { fetch, sent } = service(echo);
+    await engine(fetch).translate({
+      items: [
+        {
+          id: '0',
+          text: 'Your <g1>hit point</g1> maximum increases by 1.',
+          reference: {
+            source: 'Your hit point maximum increases by 1.',
+            target: 'Ваш максимум очков здоровья увеличивается на 1.',
+          },
+        },
+      ],
+      source: 'en',
+      target: 'ru',
+      signal: new AbortController().signal,
+    });
+    const messages = sent[0]?.body.messages as { content: string }[];
+    expect(messages[0]?.content).toContain(',"reference"?');
+    expect(messages[0]?.content).toContain('- "reference" is an earlier Russian translation');
+    const user = JSON.parse(messages[1]?.content ?? '');
+    expect(user.items[0].reference).toEqual({
+      source: 'Your hit point maximum increases by 1.',
+      translation: 'Ваш максимум очков здоровья увеличивается на 1.',
+    });
+    // Без прежнего перевода — ни поля, ни правила.
+    await translate(fetch);
+    expect((sent[1]?.body.messages as { content: string }[])[0]?.content).not.toContain(
+      'reference',
+    );
+  });
+
   it('у сервисов свой формат: DeepSeek — json_object без размышлений, свой сервис — температура', async () => {
     const deepseek = service(echo);
     await translate(deepseek.fetch, 'deepseek');

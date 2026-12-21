@@ -2,18 +2,23 @@
 //
 //   Mods/<Folder>/meta.lsx                       без зависимостей: грузится после всей сборки
 //   Mods/<Folder>/ULTIMA/translation.json        паспорт перевода (shared/passport.ts)
-//   <путь каждого английского файла с папкой языка проекта>
+//   Localization/<язык>/<имя>                    перевод корневого файла мода (зеркало)
+//   Mods/<Folder>/Localization/<язык>/<мод>_<имя> перевод файла из папки мода
+//   Localization/<язык>/ULTIMA_MCM_<мод>.loca     тексты меню модов MCM (mcm.ts)
+//   Mods/<мод>/MCM_blueprint.json                blueprint мода с придуманными хэндлами
 //
-// Перевод действует, только если лежит по зеркальному пути файла мода (layout.ts), поэтому на
-// каждый английский файл — свой файл перевода со всей его таблицей. Наш пак грузится последним,
-// поэтому запись без нашего перевода повторяет то, что игра показала бы без пака: перевод мода
-// (файл на том же пути, иначе последний перевод ключа в сборке) → перевод игры для её ключа →
-// английский как есть. Запись, совпадающая с текстом игры, всегда получает перевод игры (или
-// мода): наш перевод того же текста под другим ключом его не перекрывает. Файл пишется, только
-// если наш перевод в нём что-то меняет. Если мод уже кладёт перевод по этому пути, наш файл его
-// перекрывает: записи того файла, которых нет в английском, переносятся как есть. Ключ, который
-// есть в нескольких английских файлах (патч перекрывает базовый мод), во всех наших файлах
-// получает перевод действующего текста: какой из наших файлов игра прочтёт последним, неважно.
+// Раскладка — layout.ts: файлов в папках чужих модулей нет (кроме blueprint, когда без него не
+// обойтись), поэтому пак виден в списке модов игры. На каждый английский файл — свой файл
+// перевода со всей его таблицей. Наш пак грузится последним, поэтому запись без нашего перевода
+// повторяет то, что игра показала бы без пака: перевод мода (файл на том же пути, иначе
+// последний перевод ключа в сборке) → перевод игры для её ключа → английский как есть. Запись,
+// совпадающая с текстом игры, всегда получает перевод игры (или мода): наш перевод того же
+// текста под другим ключом его не перекрывает. Файл пишется, только если наш перевод в нём
+// что-то меняет. Корневой файл перевода, который мод уже кладёт по пути нашего, наш перекрывает:
+// записи того файла, которых нет в английском, переносятся как есть (файл мода в его папке
+// остаётся и действует сам). Ключ, который есть в нескольких английских файлах (патч перекрывает
+// базовый мод), во всех наших файлах получает перевод действующего текста: какой из наших файлов
+// игра прочтёт последним, неважно.
 //
 // Проверка — как пак прочитает игра: Divine перечитывает готовый пак; meta.lsx, паспорт, все файлы, ни
 // одного файла по пути языкового пака игры, Folder и UUID не заняты модами сборки, каждая
@@ -25,8 +30,9 @@ import { resolveInside } from '../../../core/fs-safe';
 import { writeFileAtomic } from '../../../core/atomic';
 import { buildZip } from '../../../core/zip-write';
 import type { ModpackPackInput, ModpackPackReport, PipelineContext } from '../../contract';
-import { createDivine, type Divine } from '../divine';
+import { createDivine, TRANSLATION_PAK_PRIORITY, type Divine } from '../divine';
 import { larianFolder } from '../languages';
+import { translationPlacer } from '../layout';
 import { buildLocaBinary, fitsLocaBinary, parseLocaBinary } from '../loca-binary';
 import {
   buildLocaXml,
@@ -42,6 +48,7 @@ import {
   encodeVersion64,
   parseMetaLsx,
 } from '../meta-lsx';
+import { localizeBlueprint, parseBlueprint } from '../mcm';
 import { DIVINE } from '../tools';
 import { PASSPORT_FILE, parsePassport } from '../../shared/passport';
 import type { Bg3ModpackData } from './collect';
@@ -112,6 +119,8 @@ export async function buildModpackPak(
   // Файлы перевода: по одному на английский файл (у файла на одном пути — один победитель,
   // collect.ts), записи — по порядку английского файла.
   const files = new Map<string, LocaEntry[]>();
+  // Модов много: к именам файлов из папок модов спереди папка мода.
+  const place = translationPlacer({ languageFolder: language, folder, prefix: true });
   const report = {
     translated: 0,
     fromGame: 0,
@@ -156,7 +165,9 @@ export async function buildModpackPak(
     });
     // Без нашего перевода файл повторил бы то, что игра и так показывает.
     if (changes === 0) return;
-    if (native !== null) {
+    const target = place(source.path);
+    // Файл перевода мода на том же пути наш перекрывает: его записи переносятся.
+    if (native !== null && target.toLowerCase() === source.mirror.toLowerCase()) {
       for (const [uid, text, version] of native) {
         if (keys.has(uid)) continue;
         entries.push({ uid, version, text });
@@ -164,13 +175,62 @@ export async function buildModpackPak(
       }
       report.overridden += 1;
     }
-    files.set(source.mirror, entries);
+    files.set(target, entries);
     report.translated += counts.translated;
     report.fromGame += counts.fromGame;
     report.native += counts.native;
     report.english += counts.english;
     report.sanitized += counts.sanitized;
   });
+
+  // Меню модов: наш перевод — своим файлом локализации на мод (`mcmLocaPath`), только переведённые
+  // строки (без строки MCM покажет текст blueprint). Есть перевод с придуманным хэндлом —
+  // blueprint мода с хэндлами по его пути. Файл ULTIMA на том же пути (пак перевода мода)
+  // наш перекрывает: его записи переносятся.
+  const blueprints = new Map<string, string>();
+  for (const blueprint of data.mcm ?? []) {
+    throwIfAborted(context.signal);
+    const nativeText = new Map(blueprint.nativeEntries?.map(([uid, text]) => [uid, text]) ?? []);
+    const generated = new Set(blueprint.generated);
+    const entries: LocaEntry[] = [];
+    let ours = 0;
+    let handles = false;
+    for (const key of blueprint.keys) {
+      const text = effective.get(key);
+      if (text === undefined) continue;
+      const translation = input.resolve(key, text);
+      const mod = nativeText.get(key) ?? nativeByKey.get(key) ?? null;
+      const shown = translation ?? mod;
+      if (shown === null) continue;
+      if (translation !== null && translation !== mod) {
+        ours += 1;
+        if (generated.has(key)) handles = true;
+      }
+      let out = shown.replace(/\r\n?/g, '\n');
+      if (hasXmlInvalidChars(out)) {
+        report.sanitized += 1;
+        out = sanitizeLocaText(out);
+      }
+      entries.push({ uid: key, version: '1', text: out });
+    }
+    if (ours === 0) continue;
+    const keys = new Set(entries.map((entry) => entry.uid));
+    for (const [uid, text, version] of blueprint.nativeEntries ?? []) {
+      if (!keys.has(uid)) entries.push({ uid, version, text });
+    }
+    report.translated += ours;
+    report.native += entries.length - ours;
+    files.set(blueprint.mirror, entries);
+    const parsed = handles ? parseBlueprint(blueprint.text) : null;
+    const localized =
+      parsed === null
+        ? null
+        : localizeBlueprint(parsed, blueprint.owner, {
+            description: blueprint.description ?? null,
+            generated,
+          });
+    if (localized !== null) blueprints.set(blueprint.path, localized);
+  }
   if (files.size === 0) {
     throw new AppError('NO_STRINGS', 'Nothing is translated in the modpack yet', {
       reason: 'nothing-translated',
@@ -221,10 +281,19 @@ export async function buildModpackPak(
       await divine.convertLoca(xml, target, context.signal);
     }
   }
+  for (const [path, text] of blueprints) {
+    const target = resolveInside(stage, ...segments(path));
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, text, 'utf8');
+  }
 
   context.progress('pack', 0, 1);
   const pak = join(context.tempDir, `${folder}.pak`);
-  await divine.create(stage, pak, context.signal);
+  // Приоритет выше, чем у модов: наши файлы перекрывают их на тех же путях (blueprint, русификаторы).
+  await divine.create(stage, pak, {
+    priority: TRANSLATION_PAK_PRIORITY,
+    ...(context.signal === undefined ? {} : { signal: context.signal }),
+  });
 
   context.progress('verify', 0, 1);
   await verify({
@@ -236,6 +305,7 @@ export async function buildModpackPak(
     folder,
     uuid: input.pack.uuid,
     files,
+    blueprints,
     data,
     vanilla: vanilla.paths,
     context,
@@ -268,6 +338,7 @@ export async function buildModpackPak(
     files: files.size,
     entries: [...files.values()].reduce((sum, entries) => sum + entries.length, 0),
     ...report,
+    menuFiles: blueprints.size,
   };
 }
 
@@ -280,6 +351,8 @@ async function verify(input: {
   folder: string;
   uuid: string;
   files: ReadonlyMap<string, readonly LocaEntry[]>;
+  /** Blueprint меню модов: должен лечь в пак байт в байт. */
+  blueprints: ReadonlyMap<string, string>;
   data: Bg3ModpackData;
   vanilla: readonly string[];
   context: PipelineContext;
@@ -288,9 +361,12 @@ async function verify(input: {
   const listing = new Set(
     (await divine.list(input.pak, context.signal)).map((entry) => entry.path.toLowerCase()),
   );
-  const missing = [input.metaPath, input.passportPath, ...input.files.keys()].filter(
-    (path) => !listing.has(path.toLowerCase()),
-  );
+  const missing = [
+    input.metaPath,
+    input.passportPath,
+    ...input.files.keys(),
+    ...input.blueprints.keys(),
+  ].filter((path) => !listing.has(path.toLowerCase()));
   if (missing.length > 0) throw verifyFailed('missing-files', { files: missing.slice(0, 10) });
   const vanilla = new Set(input.vanilla.map((path) => path.toLowerCase()));
   const clash = [...input.files.keys()].filter((path) => vanilla.has(path.toLowerCase()));
@@ -324,6 +400,11 @@ async function verify(input: {
       file,
     ]),
   );
+  for (const [path, text] of input.blueprints) {
+    const file = extracted.get(path.toLowerCase());
+    if (file === undefined) throw verifyFailed('missing-files', { files: [path] });
+    if ((await readFile(file, 'utf8')) !== text) throw verifyFailed('roundtrip', { file: path });
+  }
   let index = 0;
   for (const [path, expected] of input.files) {
     if (index % 50 === 0) {
