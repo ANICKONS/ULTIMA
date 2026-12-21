@@ -116,7 +116,7 @@
 
 ## Благодарности
 
-- [LSLib / Divine](https://github.com/Norbyte/lslib) от Norbyte: паки, `.loca` и форматы Baldur's Gate 3. Копия архива Divine 1.20.4 лежит в выпуске 2.0.0 вместе с его лицензией MIT.
+- [LSLib / Divine](https://github.com/Norbyte/lslib) от Norbyte: паки, `.loca` и форматы Baldur's Gate 3. ULTIMA скачивает Divine с его официальной страницы.
 - [MSCLoader](https://github.com/piotrulos/MSCModLoader): загрузчик модов My Summer Car.
 - [Harmony](https://github.com/pardeike/Harmony): перевод строк прямо в игре.
 - [dnlib](https://github.com/0xd4d/dnlib): чтение и запись .NET-сборок.
