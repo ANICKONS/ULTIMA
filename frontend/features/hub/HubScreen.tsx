@@ -13,6 +13,7 @@ import { call } from '../../platform/ipc';
 import { BoostyIcon, DiscordIcon, GithubIcon, NexusIcon } from '../../shared/icons';
 import { LINKS } from '../../shared/links';
 import { lessonAnchor } from '../lessons/anchors';
+import { useVersions } from '../lessons/beacons';
 import { CAPSULE_WIDTH, GameCapsule } from './GameCapsule';
 
 const SOCIAL = [
@@ -24,6 +25,8 @@ const SOCIAL = [
 
 export function HubScreen() {
   const t = useT();
+  // Версия — из самой программы (`app:info`): номер больше не нужно менять руками к выпуску.
+  const version = useVersions()?.current ?? null;
   const games = useGames();
   const settings = useSettings();
   const previous = usePreviousRoute();
@@ -169,7 +172,7 @@ export function HubScreen() {
             </Tooltip>
           ))}
         </div>
-        <span>ULTIMA 2.0</span>
+        <span>{version === null ? 'ULTIMA' : `ULTIMA ${version}`}</span>
       </footer>
     </div>
   );

@@ -104,7 +104,8 @@ describe('обновления ULTIMA', () => {
     expect(await broken.download()).toMatchObject({ state: 'available', error: 'failed' });
   });
 
-  it('автообновление: первая проверка через минуту, потом раз в 6 часов; найденное скачивается само', async () => {
+  it('автообновление: первая проверка через секунды после запуска, потом раз в 6 часов; найденное скачивается само', async () => {
+    expect(FIRST_CHECK_DELAY_MS).toBeLessThanOrEqual(10_000);
     vi.useFakeTimers();
     const { updater, calls } = fakeUpdater();
     const updates = service(updater);
