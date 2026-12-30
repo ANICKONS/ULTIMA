@@ -169,19 +169,97 @@ type Outcome =
   | { ok: true; text: string; masked: string; warnings: readonly SoftWarning[] }
   | { ok: false; reason: TranslationFailure };
 
+const WORDS = /\p{L}+/gu;
+const noYo = (text: string): string => text.replace(/ё/g, 'е').replace(/Ё/g, 'Е');
+
+/** Основа слова для падежей: без 1 буквы у коротких, без 2 — у остальных (не короче 4). */
+const stemOf = (word: string): string =>
+  word.length <= 4
+    ? word.slice(0, Math.max(2, word.length - 1))
+    : word.slice(0, Math.max(4, word.length - 2));
+
 /**
- * Термин есть в переводе: каждое слово перевода термина (от 3 букв) встречается основой —
- * начало слова, 60 % букв, не меньше 4: любой падеж подходит («долгий отдых» найдётся и в
- * «долгого отдыха», «ослеплен» — в «ослепленным»).
+ * Слово перевода — форма слова термина: начинается с его основы, длиннее не больше чем на 3
+ * буквы (окончание), и окончание не с заглавной («ВесснелльЗМ» — не «Весснель»).
+ */
+function isFormOf(token: string, word: string): boolean {
+  const stem = stemOf(word);
+  if (!token.toLowerCase().startsWith(stem) || token.length - word.length > 3) return false;
+  const tail = token.slice(stem.length);
+  return tail === tail.toLowerCase();
+}
+
+/**
+ * Термин есть в переводе: слова перевода термина (от 3 букв) стоят в том же порядке, в любом
+ * падеже («долгий отдых» — и «долгого отдыха», «ослеплен» — и «ослепленным»), между ними — не
+ * больше двух слов. До 2.1.3 хватало основы где угодно в строке, и проверка принимала перевод
+ * без термина пользователя: «Нижнее белье ритуалов» вместо «Ритуальное нижнее бельё»,
+ * «ВесснелльЗМ_Ф» вместо «Весснель».
  */
 function hasTerm(text: string, target: string): boolean {
-  const haystack = text.toLowerCase().replace(/ё/g, 'е');
-  return target
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .split(/[^\p{L}]+/u)
-    .filter((word) => word.length >= 3)
-    .every((word) => haystack.includes(word.slice(0, Math.max(4, Math.ceil(word.length * 0.6)))));
+  const tokens = [...noYo(text).matchAll(WORDS)].map((match) => match[0]);
+  const words = [...noYo(target).matchAll(WORDS)]
+    .map((match) => match[0].toLowerCase())
+    .filter((word) => word.length >= 3);
+  if (words.length === 0) return true;
+  for (let start = 0; start < tokens.length; start += 1) {
+    let next = start;
+    const found = words.every((word, index) => {
+      const last = index === 0 ? start : Math.min(tokens.length - 1, next + 2);
+      for (let at = next; at <= last; at += 1) {
+        if (isFormOf(tokens[at] ?? '', word)) {
+          next = at + 1;
+          return true;
+        }
+      }
+      return false;
+    });
+    if (found) return true;
+  }
+  return false;
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Метка разметки или плейсхолдер в маскированном тексте: внутри них термины не ищутся. */
+const MASK_TOKEN = /(<[^<>]*>|\[\d+\]|\{\d+(?::[^{}]*)?\})/;
+
+/**
+ * Свои термины — метками `<xN/>`, которые вернутся переводом из словаря: для движка, который
+ * терминов не принимает (Google). Без этого Google переводил строку как раньше, а проверка
+ * термина его не ловила. Перевод термина встаёт в начальной форме.
+ */
+function withOwnTerms(masked: MaskedText, terms: readonly EngineTerm[]): MaskedText {
+  const targets = new Map<string, string>();
+  for (const term of terms) {
+    const key = term.source.toLowerCase();
+    if (!targets.has(key) && term.target.trim() !== '') targets.set(key, term.target);
+  }
+  if (targets.size === 0) return masked;
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{M}])(?:${[...targets.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegExp)
+      .join('|')})(?![\\p{L}\\p{M}])`,
+    'giu',
+  );
+  const atoms = [...masked.atoms];
+  const text = masked.text
+    .split(MASK_TOKEN)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(pattern, (found) => {
+            atoms.push(targets.get(found.toLowerCase()) ?? found);
+            return `<x${atoms.length}/>`;
+          }),
+    )
+    .join('');
+  if (atoms.length === masked.atoms.length) return masked;
+  const rest = text
+    .split(MASK_TOKEN)
+    .filter((_, index) => index % 2 === 0)
+    .join('');
+  return { ...masked, text, atoms, hasText: LETTER.test(rest) };
 }
 
 /** Примеров из памяти на строку: больше подсказка вытеснит сам текст. */
@@ -351,6 +429,26 @@ export async function runTranslationJob(
     const required = matches
       .filter((match) => match.tagged || match.origin === 'user')
       .map(({ source: from, target }) => ({ source: from, target }));
+    // Движок без терминов (Google): свои термины — метками, они вернутся переводом из словаря.
+    const sent =
+      engine.limits.terms === true
+        ? masked
+        : withOwnTerms(
+            masked,
+            matches.filter((match) => match.origin === 'user'),
+          );
+    if (!sent.hasText) {
+      // Кроме своих терминов, переводить нечего («Vessnelle 21»): движок не нужен.
+      const outcome = finish(
+        { id: '', source, masked: sent, keys, terms: [], reference: null, required, after: null },
+        sent.text,
+      );
+      if (outcome.ok) {
+        fromGlossary += 1;
+        for (const key of keys) copied.translated.push({ key, text: outcome.text });
+        continue;
+      }
+    }
     const id = String(pending.length);
     let after: string | null = null;
     if (useExamples) {
@@ -365,7 +463,7 @@ export async function runTranslationJob(
     pending.push({
       id,
       source,
-      masked,
+      masked: sent,
       keys,
       terms,
       reference: referenceFor(reference, source),

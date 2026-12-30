@@ -408,6 +408,7 @@ export function createOpenAiCompatEngine(options: {
       concurrency: preset.concurrency,
       contentRetries: CONTENT_RETRIES,
       examples: true,
+      terms: true,
     },
     translate: ({ items, source, target, signal, attempt }) =>
       send(items, source, target, signal, attempt ?? 0),

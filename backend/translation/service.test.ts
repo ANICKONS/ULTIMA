@@ -644,6 +644,102 @@ describe('задача авто-перевода', () => {
     });
   });
 
+  // Жалобы декабря 2026: термин добавили в словарь, «Перевести заново» дал прежний перевод.
+  const ownGlossary = (terms: [string, string][]) =>
+    createGlossary({
+      official: null,
+      user: terms.map(([source, target], index) => ({
+        id: `00000000-0000-4000-8000-00000000000${index}`,
+        source,
+        target,
+        note: '',
+        updatedAt: '2026-12-30T00:00:00.000Z',
+      })),
+      taggedSpans: () => [],
+    });
+
+  it('свой термин: перевод без него (те же основы в другом порядке, мусор) — ещё заход', async () => {
+    const glossary = ownGlossary([
+      ['Underwear of Rituals', 'Ритуальное нижнее бельё'],
+      ['Vessnelle', 'Весснель'],
+    ]);
+    const answers: Record<string, string[]> = {
+      'Underwear of Rituals (Elf)': [
+        'Нижнее белье ритуалов (эльф)',
+        'Ритуальное нижнее бельё (эльф)',
+      ],
+      'Vessnelle hair 21': ['Волосы ВесснелльЗМ_Ф 21', 'Волосы Весснель 21'],
+    };
+    const sent: EngineItem[] = [];
+    const engine: TranslationEngine = {
+      id: 'ai',
+      limits: { maxItems: 1, maxChars: 10_000, concurrency: 1, contentRetries: 2, terms: true },
+      translate({ items, attempt }) {
+        const item = items[0];
+        sent.push(...items);
+        const text = answers[item?.text ?? '']?.[Math.min(attempt ?? 0, 1)] ?? null;
+        return Promise.resolve(new Map([[item?.id ?? '', text]]));
+      },
+    };
+    const job = run(
+      engine,
+      [
+        { key: 'a', text: 'Underwear of Rituals (Elf)' },
+        { key: 'b', text: 'Vessnelle hair 21' },
+      ],
+      { glossary },
+    );
+    await expect(job.promise).resolves.toMatchObject({ translated: 2 });
+    expect(job.translated()).toEqual({
+      a: 'Ритуальное нижнее бельё (эльф)',
+      b: 'Волосы Весснель 21',
+    });
+    // Термины ушли модели в запросе, строка — как есть (движок их берёт).
+    expect(sent[0]?.terms).toEqual([
+      { source: 'Underwear of Rituals', target: 'Ритуальное нижнее бельё' },
+    ]);
+    expect(sent[0]?.text).toBe('Underwear of Rituals (Elf)');
+  });
+
+  it('свой термин в падеже проходит проверку: порядок слов тот же', async () => {
+    const glossary = ownGlossary([['Underwear of Rituals', 'Ритуальное нижнее бельё']]);
+    const engine: TranslationEngine = {
+      id: 'ai',
+      limits: { maxItems: 1, maxChars: 10_000, concurrency: 1, contentRetries: 2, terms: true },
+      translate: ({ items }) =>
+        Promise.resolve(new Map([[items[0]?.id ?? '', 'Без ритуального нижнего белья — никуда.']])),
+    };
+    const calls = vi.spyOn(engine, 'translate');
+    const job = run(engine, [{ key: 'a', text: 'Never without Underwear of Rituals.' }], {
+      glossary,
+    });
+    await expect(job.promise).resolves.toMatchObject({ translated: 1 });
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it('Google терминов не берёт: свой термин уходит меткой и возвращается переводом из словаря', async () => {
+    const glossary = ownGlossary([['Vessnelle', 'Весснель']]);
+    const engine = fakeEngine({
+      answer: (item) => item.text.replace('hair', 'Волосы').replace('of', 'из'),
+    });
+    const job = run(
+      engine,
+      [
+        { key: 'a', text: 'Vessnelle hair <LSTag Tooltip="X">21</LSTag>' },
+        // Кроме термина и числа переводить нечего — без движка.
+        { key: 'b', text: 'Vessnelle 22' },
+      ],
+      { glossary },
+    );
+    await expect(job.promise).resolves.toMatchObject({ translated: 2 });
+    const sent = engine.calls.flat();
+    expect(sent.map((item) => item.text)).toEqual(['<x1/> hair <g1>21</g1>']);
+    expect(job.translated()).toEqual({
+      a: 'Весснель Волосы <LSTag Tooltip="X">21</LSTag>',
+      b: 'Весснель 22',
+    });
+  });
+
   it('словарь: строка-термин — без движка, у остальных строк движок получает термины', async () => {
     const glossary = createGlossary({
       official: {

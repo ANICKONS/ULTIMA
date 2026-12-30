@@ -1,20 +1,23 @@
 // Виды таблицы сборки: вкладка сверху и уточнения под ней. «Нужен перевод», «Переведено» и
-// «Проверка» — группы фильтров: у вкладки свой фильтр (вся группа), уточнение сужает его, числа
-// уточнений складываются в число вкладки. «Изменения» — изменения ревизий (другой список).
+// «Проверка» — группы фильтров: у вкладки свой фильтр (вся группа), уточнение сужает его.
+// «Авто-перевод» — черновики ИИ своей вкладкой, как фильтр в редакторе (до 2.1.3 — уточнение
+// «Переведено», его не находили); в число «Переведено» они тоже входят. «Изменения» — изменения
+// ревизий (другой список).
 //
 // Цвет фильтра — тот же, что у точки его строк в таблице: по нему фильтры и строки различаются
 // с одного взгляда.
 import type { ModpackFilter, ModpackRow } from '@shared/modpacks';
-export type ModpackView = 'all' | 'queued' | 'done' | 'checks' | 'changes';
+export type ModpackView = 'all' | 'queued' | 'done' | 'machine' | 'checks' | 'changes';
 type Group = 'queued' | 'done' | 'checks';
 /** Уточнения вкладки; у «Всех» их нет. */
 export const VIEW_FILTERS: Readonly<Record<Group, readonly ModpackFilter[]>> = {
   queued: ['todo', 'changed', 'stale', 'failed'],
-  done: ['machine', 'fixed', 'mine', 'official', 'native'],
+  done: ['fixed', 'mine', 'official', 'native'],
   checks: ['check-failed', 'check-markup', 'check-copy', 'check-outdated', 'check-style'],
 };
 /** Вкладка, к которой относится фильтр строк. */
 export function viewOf(filter: ModpackFilter): Exclude<ModpackView, 'changes'> {
+  if (filter === 'machine') return 'machine';
   for (const group of ['queued', 'done', 'checks'] as const) {
     if (filter === group || VIEW_FILTERS[group].includes(filter)) return group;
   }
@@ -42,6 +45,7 @@ export const VIEW_HUE: Readonly<Record<ModpackView, Hue>> = {
   all: 'neutral',
   queued: 'warning',
   done: 'success',
+  machine: 'ai',
   checks: 'danger',
   changes: 'info',
 };

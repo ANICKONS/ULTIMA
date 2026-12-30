@@ -113,6 +113,11 @@ export interface EngineLimits {
    * переводятся по очереди: строка ждёт перевода похожей строки, которая стоит раньше.
    */
   readonly examples?: boolean;
+  /**
+   * Движок берёт термины словаря в запросе (`EngineItem.terms`). Нет (Google) — свои термины
+   * пользователя уходят в строку метками и возвращаются переводом из словаря (service.ts).
+   */
+  readonly terms?: boolean;
 }
 
 export interface TranslationEngine {

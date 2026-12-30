@@ -171,6 +171,7 @@ export function createOllamaEngine(options: {
       concurrency: options.concurrency ?? OLLAMA_CONCURRENCY,
       contentRetries: attempts - 1,
       examples: true,
+      terms: true,
     },
 
     async translate({ items, source, target, signal, attempt }) {
