@@ -1,10 +1,10 @@
 // Карточка аккаунта: аватар, имя, уровень и последняя проверка; вход и выход. Одна и та же в
 // профиле (заголовок окна) и в настройках «Аккаунт».
-import { LogOut, RefreshCw, UserRound, X } from 'lucide-react';
+import { Boxes, LogOut, RefreshCw, UserRound, X } from 'lucide-react';
 import { useState } from 'react';
 import type { AccountStatus, Tier } from '@shared/account';
 import { toastError } from '../../app/toasts';
-import { cx, ICON, ICON_SM } from '../../design/cx';
+import { cx, ICON, ICON_SM, ICON_XS } from '../../design/cx';
 import { Button } from '../../design/primitives/Button';
 import { Badge } from '../../design/primitives/Controls';
 import { IconButton } from '../../design/primitives/IconButton';
@@ -113,6 +113,17 @@ export function AccountCard(props: { onSignedIn?: () => void; compact?: boolean 
       <p className={cx('text-label', status.offline ? 'text-warning' : 'text-fg-3')}>
         {statusLine(status, t, language)}
       </p>
+      {/* Роль «Автор сборок»: уровень не меняет, но открывает авто-перевод сборок — видно, что
+          программа её подхватила. Разработчику это доступно и так. */}
+      {signedIn && status.modpacks && status.tier === 'participant' && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-fg-2">
+          <Badge tone="warning" icon={<Boxes {...ICON_XS} />}>
+            {account.modpackRole}
+          </Badge>
+          {/* В узком окне профиля текст уходит под значок, а не обрезается. */}
+          <span>{account.modpackRoleText}</span>
+        </div>
+      )}
       {status.pending ? (
         <div className="flex items-center gap-3">
           <span className="flex min-w-0 flex-1 items-center gap-2 text-label text-fg-2">

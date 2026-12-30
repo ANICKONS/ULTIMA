@@ -786,6 +786,8 @@ export const en: Messages = {
     signOut: 'Sign out',
     settings: 'Account settings',
     refresh: 'Check sign-in and roles',
+    modpackRole: 'Modpack author',
+    modpackRoleText: 'Modpack auto-translation is available',
     verified: (when) => `Discord confirmed the sign-in ${when}`,
     offline: 'No connection to Discord: the level is from the last check, for up to 7 days.',
     offlineExpired: 'Over 7 days without Discord: auto-translate returns after a check.',
