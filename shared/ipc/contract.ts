@@ -39,6 +39,7 @@ import {
   ModpackModSchema,
   ModpackPackReportSchema,
   ModpackPackSettingsSchema,
+  ModpackQueueSchema,
   ModpackRedoSchema,
   ModpackRevisionSchema,
   ModpackRowSchema,
@@ -368,6 +369,11 @@ export const commands = {
        * с их переводом пак не виден в списке модов игры (выбор в панели авто-перевода).
        */
       noHandle: z.boolean().optional(),
+      /**
+       * Открыта вкладка «Нужен перевод»: из очереди `scope` — только строки вкладки или её
+       * уточнения, найденные поиском. Нет — вся очередь `scope`. С `redo` и `repair` не нужна.
+       */
+      queue: ModpackQueueSchema.optional(),
       /**
        * «Перевести заново»: вместо очереди — черновики ИИ и неудачи этих строк (`scope` не
        * нужен). Новый перевод заменяет черновик, пока человек его не оставил и не поправил; не

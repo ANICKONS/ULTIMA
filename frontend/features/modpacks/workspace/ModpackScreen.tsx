@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { FloatingWindow } from '../../../design/layers/FloatingWindow';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { GameId } from '@shared/games';
+import { isQueueFilter } from '@shared/modpacks';
 import type { ModpackMod, ModpackScope, ModpackSummary } from '@shared/modpacks';
 import { useGame } from '../../../app/games';
 import { openGame } from '../../../app/navigation';
@@ -215,10 +216,21 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
       ? 0
       : coverage.translated + coverage.native + (job === null ? 0 : job.done - job.failed);
   const fraction = coverage === null || coverage.strings === 0 ? 0 : ready / coverage.strings;
-  const queued = scopeCount(state.mods, state.scope);
+  /**
+   * Открыта вкладка «Нужен перевод» (или её уточнение): авто-перевод берёт то, что видно в
+   * списке, — уточнение и поиск. На других вкладках — вся очередь области.
+   */
+  const counts = state.counts;
+  const queueView =
+    isQueueFilter(state.filter) && counts !== null
+      ? { filter: state.filter, query: state.query.trim(), counts }
+      : null;
+  const queued =
+    queueView === null ? scopeCount(state.mods, state.scope) : queueView.counts[queueView.filter];
   /** Переводить и строки меню без кода перевода (по умолчанию — нет: пак остаётся виден). */
   const [withNoHandle, setWithNoHandle] = useState(false);
-  const noHandleQueued = scopeNoHandle(state.mods, state.scope);
+  const noHandleQueued =
+    queueView === null ? scopeNoHandle(state.mods, state.scope) : queueView.counts.noHandle;
   const scope = state.scope;
   const scopeModName =
     scope.kind === 'mod' || (scope.kind === 'menu' && scope.mod !== null)
@@ -234,6 +246,15 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
             ? ws.scopeMenu
             : ws.scopeModMenu(scopeModName)
           : ws.scopeMod(scopeModName);
+  // Подпись очереди: область, уточнение и поиск, если они сужают очередь.
+  const queueCaption =
+    queueView === null
+      ? scopeName
+      : [
+          scopeName,
+          ...(queueView.filter === 'queued' ? [] : [ws.filters[queueView.filter]]),
+          ...(queueView.query === '' ? [] : [ws.queueSearch(queueView.query)]),
+        ].join(' · ');
   // Черновики ИИ на экране: под уточнением «Авто-перевод» — перевести заново и оставить все.
   const drafts = state.filter === 'machine' ? (state.counts?.machine ?? 0) : 0;
   const selection = () => ({
@@ -403,7 +424,7 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
                         count: queued - (withNoHandle ? 0 : noHandleQueued),
                         countLabel: ws.queueLabel,
                         note: ws.queueNote,
-                        caption: scopeName,
+                        caption: queueCaption,
                         ...(noHandleQueued > 0
                           ? {
                               noHandle: {
@@ -443,6 +464,9 @@ function ModpackView(props: { gameId: GameId; project: ModpackSummary; onBack: (
                         ? selection()
                         : { keys: [repair.key] },
                     withNoHandle,
+                    redo === null && repair === null && queueView !== null
+                      ? { filter: queueView.filter, query: queueView.query }
+                      : undefined,
                   )
                 }
               />

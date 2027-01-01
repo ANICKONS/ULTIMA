@@ -613,7 +613,7 @@ export const en: Messages = {
         },
         auto: {
           title: 'Modpack auto-translate',
-          text: 'Translates the queue of the selected branch at once: the whole modpack, a section or a mod. Right after you click it shows **“Preparing…”** while the model loads.\nIt’s available to modpack authors with a Discord role.',
+          text: 'Translates the queue of the selected branch at once: the whole modpack, a section or a mod. On the **“Needs translation”** tab it takes only what the list shows: the refinement and the search. Right after you click it shows **“Preparing…”** while the model loads.\nIt’s available to modpack authors with a Discord role.',
         },
         packName: {
           title: 'Translation pak',
@@ -1706,6 +1706,7 @@ export const en: Messages = {
       scopeMod: (name) => `In mod “${name}”`,
       scopeMenu: 'In mod menus',
       scopeModMenu: (name) => `In the menu of mod “${name}”`,
+      queueSearch: (query) => `search “${query}”`,
       packSettings: {
         title: 'Translation pak',
         subtitle: 'Mod name and modpack revision',

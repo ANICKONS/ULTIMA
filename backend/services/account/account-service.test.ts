@@ -97,6 +97,7 @@ function service(
   return createAccountService({
     discord,
     secrets,
+    loopbackPorts: [0],
     openBrowser: open,
     log: createMemoryLogger(),
     ...(now === undefined ? {} : { now }),
@@ -112,6 +113,7 @@ describe('аккаунт: вход через Discord', () => {
     const account = createAccountService({
       discord,
       secrets,
+      loopbackPorts: [0],
       openBrowser: open,
       onSignedIn: ({ name }) => names.push(name),
       log: createMemoryLogger(),
@@ -156,6 +158,7 @@ describe('аккаунт: вход через Discord', () => {
       createAccountService({
         discord: fakeDiscord({ roles }),
         secrets: memorySecrets(),
+        loopbackPorts: [0],
         openBrowser: browser().open,
         modpackRoleId: '777',
         log: createMemoryLogger(),
@@ -272,6 +275,7 @@ describe('аккаунт: вход в приложении Discord', () => {
       discord,
       discordApp,
       secrets: memorySecrets(),
+      loopbackPorts: [0],
       openBrowser: open,
       log: createMemoryLogger(),
     });

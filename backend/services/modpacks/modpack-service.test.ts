@@ -518,6 +518,59 @@ describe('перевод сборок: предзаполнение и авто-
     expect((await env.service.mods('bg3', id))[1]?.menu).toMatchObject({ queued: 0, noHandle: 0 });
   });
 
+  it('вкладка «Нужен перевод»: только строки уточнения и поиска', async () => {
+    const env = setup({ gamePath: await fakeGame() });
+    const menu: MenuPlace = {
+      kind: 'mod',
+      item: 'menu/mod',
+      name: null,
+      path: [],
+      field: 'description',
+      order: 0,
+      noHandle: true,
+    };
+    // Перевод мода под старую версию — «Перевод мода устарел»; остальные — «Без перевода».
+    const old = { ...unit('s', 'Old mod text'), version: '2' };
+    env.setUnits([
+      unit('a', 'Hello there'),
+      unit('b', 'Goodbye there'),
+      { ...old, native: { text: 'Старый текст мода', version: '1', mod: 0 } },
+      { ...unit('m', 'Menu tweaks'), mods: [1], menu },
+    ]);
+    const { id } = await project(env);
+    await env.service.scan('bg3', id, operation());
+    const page = await env.service.rows('bg3', id, {
+      scope: { kind: 'all' },
+      filter: 'todo',
+      query: '',
+      offset: 0,
+      limit: 10,
+    });
+    expect(page.counts).toMatchObject({ queued: 4, todo: 3, stale: 1, noHandle: 1 });
+    const translate = (queue: { filter: 'todo' | 'stale'; query: string }) =>
+      env.service.translate('bg3', id, {
+        jobId: crypto.randomUUID(),
+        choice: { engine: 'google' },
+        scope: { kind: 'all' },
+        queue,
+        signal: new AbortController().signal,
+        onJob: () => undefined,
+      });
+
+    // Поиск: из «Без перевода» — одна найденная строка.
+    const found = await translate({ filter: 'todo', query: 'goodbye' });
+    expect(found.result).toMatchObject({ status: 'done', translated: 1 });
+    expect(env.fake.seen).toEqual(['Goodbye there']);
+    // Уточнение: «Без перевода» без строки меню без кода; устаревший перевод мода не тронут.
+    const todo = await translate({ filter: 'todo', query: '' });
+    expect(todo.result).toMatchObject({ status: 'done', translated: 1 });
+    expect(env.fake.seen).toEqual(['Goodbye there', 'Hello there']);
+    const stale = await translate({ filter: 'stale', query: '' });
+    expect(stale.result).toMatchObject({ status: 'done', translated: 1 });
+    expect(env.fake.seen).toContain('Old mod text');
+    expect(env.fake.seen).not.toContain('Menu tweaks');
+  });
+
   it('скан подставляет перевод игры; перевод — очередь в журнал; повтор — только неудачи', async () => {
     const env = setup({ gamePath: await fakeGame() });
     env.setUnits([

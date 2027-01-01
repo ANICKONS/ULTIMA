@@ -222,6 +222,25 @@ describe('исправить: переводы модов из DIQ', () => {
         '[DC 20+Adv] <b>ТВОЮ ЖИЗНЬ. ОТДАВАЙ КОЛЬЦО.</b> (Шэд +1) в Успех',
       ),
     ).toEqual([]);
+    // Слово между кусками в переводе ушло: те же теги как есть — не ошибка, хотя склеились бы
+    // только в переводе.
+    expect(
+      checkTranslation(
+        tagGrammar,
+        'ru',
+        'Use this shard to <b>arcanize</b> the <b>headwear you have equipped</b>.<br><br>Grants <b>+[1]</b> to your <LSTag Type="Status" Tooltip="AMP_SHARD_INFO_SPELL_ACCURACY">spell accuracy</LSTag>.',
+        'Используйте этот осколок, чтобы <b>зачаровать</b> <b>головной убор, который у вас надет</b>.<br><br>Дает <b>+[1]</b> к вашей <LSTag Type="Status" Tooltip="AMP_SHARD_INFO_SPELL_ACCURACY">точности заклинаний</LSTag>.',
+      ),
+    ).toEqual([]);
+    // Жирный пропал — по-прежнему ошибка оформления.
+    expect(
+      checkTranslation(
+        tagGrammar,
+        'ru',
+        'Use this shard to <b>arcanize</b> the <b>headwear</b>.',
+        'Используйте этот осколок, чтобы зачаровать <b>головной убор</b>.',
+      ),
+    ).toEqual(['style']);
   });
 
   it('черновиком: только оформление или правленый оригинал с теми же числами', () => {

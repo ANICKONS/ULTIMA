@@ -3,7 +3,8 @@
 // хранилище секретов (шифрование Windows). Уровень вычисляет только main.
 //
 // - Вход: PKCE. Сначала — окно в приложении Discord (discord-app.ts); его нет или пользователь
-//   выбрал браузер — браузер с `state` и возвратом на 127.0.0.1 (loopback.ts). До 5 минут.
+//   выбрал браузер — браузер с `state` и возвратом на 127.0.0.1 (loopback.ts; порт 80, как
+//   записано в приложении Discord, иначе любой свободный). До 5 минут.
 // - Проверка: при запуске и раз в 6 часов. Access token истекает через неделю — его обновляют
 //   за сутки до конца. Discord не принял токен — сессия закрывается (уровень «гость»); нет
 //   связи — уровень по прошлой проверке, пока ей не больше 7 дней (AUTH-1: сбой сети не
@@ -91,6 +92,8 @@ export function createAccountService(options: {
   onSignedIn?: (user: { name: string }) => void;
   /** Роль автора сборок; по умолчанию `DISCORD.modpackRoleId`. */
   modpackRoleId?: string | null;
+  /** Порты возврата из браузера по очереди; по умолчанию `DISCORD.redirectPorts`. */
+  loopbackPorts?: readonly number[];
   log: Logger;
   now?: () => number;
 }): AccountService {
@@ -261,9 +264,11 @@ export function createAccountService(options: {
     const callback = await startLoopback({
       state: pkce.state,
       path: DISCORD.redirectPath,
+      ports: options.loopbackPorts ?? DISCORD.redirectPorts,
       signal,
       timeoutMs: LOGIN_TIMEOUT_MS,
     });
+    log.info('account: signing in in the browser', { redirect: callback.redirectUri });
     via = 'browser';
     emit();
     await options.openBrowser(

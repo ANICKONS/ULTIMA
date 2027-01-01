@@ -701,6 +701,70 @@ describe('задача авто-перевода', () => {
     expect(sent[0]?.text).toBe('Underwear of Rituals (Elf)');
   });
 
+  // Просьба пользователя: ИИ называл заклинание в описании по-своему («Кровавое осуждение»),
+  // хотя само имя уже переведено («Кровавая отповедь»).
+  it('уже переведённое имя — термином в описании; перевод без него — ещё заход', async () => {
+    const sent: EngineItem[] = [];
+    const engine: TranslationEngine = {
+      id: 'ai',
+      limits: { maxItems: 1, maxChars: 10_000, concurrency: 1, contentRetries: 2, terms: true },
+      translate({ items, attempt }) {
+        const item = items[0];
+        sent.push(...items);
+        const text =
+          (attempt ?? 0) === 0
+            ? 'Пока действует сила, «Кровавое осуждение» наносит [1].'
+            : 'Пока действует сила, «Кровавая отповедь» наносит [1].';
+        return Promise.resolve(new Map([[item?.id ?? '', text]]));
+      },
+    };
+    const job = run(
+      engine,
+      [{ key: 'desc', text: 'While power is active, Blood Rebuke deals [1].' }],
+      // Имя перевели раньше (здесь — перевод мода); описание переводится сейчас.
+      { memory: [{ text: 'Blood Rebuke', translation: 'Кровавая отповедь' }] },
+    );
+    await expect(job.promise).resolves.toMatchObject({ translated: 1 });
+    expect(sent[0]?.terms).toEqual([{ source: 'Blood Rebuke', target: 'Кровавая отповедь' }]);
+    expect(job.translated()).toEqual({
+      desc: 'Пока действует сила, «Кровавая отповедь» наносит [1].',
+    });
+  });
+
+  it('ИИ берёт свой же перевод имени: имена — первыми, описание получает перевод термином', async () => {
+    const sent: EngineItem[] = [];
+    const engine: TranslationEngine = {
+      id: 'ai',
+      limits: { maxItems: 1, maxChars: 10_000, concurrency: 1, contentRetries: 2, terms: true },
+      translate({ items }) {
+        const item = items[0];
+        sent.push(...items);
+        const text =
+          item?.text === 'Blood Rebuke'
+            ? 'Кровавая отповедь'
+            : item?.text.startsWith('Use') === true
+              ? 'Используйте «Кровавую отповедь» против [1].'
+              : 'Упрекните их. Выключите свет.';
+        return Promise.resolve(new Map([[item?.id ?? '', text]]));
+      },
+    };
+    const job = run(engine, [
+      // Описание стоит раньше имени, но имя переводится первым.
+      { key: 'desc', text: 'Use Blood Rebuke against [1].' },
+      { key: 'name', text: 'Blood Rebuke' },
+      // Не имена: предложение, слово в начале предложения, строчные слова.
+      { key: 'other', text: 'Rebuke them. Turn off the light.' },
+    ]);
+    await expect(job.promise).resolves.toMatchObject({ translated: 3 });
+    expect(sent.map((item) => item.text)).toEqual([
+      'Blood Rebuke',
+      'Use Blood Rebuke against [1].',
+      'Rebuke them. Turn off the light.',
+    ]);
+    expect(sent[1]?.terms).toEqual([{ source: 'Blood Rebuke', target: 'Кровавая отповедь' }]);
+    expect(sent[2]?.terms).toBeUndefined();
+  });
+
   it('свой термин в падеже проходит проверку: порядок слов тот же', async () => {
     const glossary = ownGlossary([['Underwear of Rituals', 'Ритуальное нижнее бельё']]);
     const engine: TranslationEngine = {

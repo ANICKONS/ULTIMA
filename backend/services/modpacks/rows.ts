@@ -500,6 +500,7 @@ export function rowsOf(
     fixDrafts: 0,
     repairable: 0,
     drafts: 0,
+    noHandle: 0,
   };
   const picked: number[] = [];
   visit(workspace, input, (row) => {
@@ -527,6 +528,9 @@ export function rowsOf(
     if (fix?.draft === true) counts.fixDrafts += 1;
     if (isRepairable(workspace, index)) counts.repairable += 1;
     if (state === 'translated' && row.origin === 'ai') counts.drafts += 1;
+    if (isQueued(state) && workspace.scan.units[index]?.menu?.noHandle === true) {
+      counts.noHandle += 1;
+    }
   });
   return {
     total: picked.length,

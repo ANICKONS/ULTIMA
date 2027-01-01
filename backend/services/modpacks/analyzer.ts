@@ -59,9 +59,11 @@ export function visualMarkup(text: string): string {
 
 /**
  * Ошибки перевода относительно английского (без версии: она есть только у строк модов).
- * Нет разметки игры (`grammar: null`) — разметка не сверяется. Разметка сверяется так, как её
- * видно в игре (`visualMarkup`); расходится только оформление (курсив, жирный, переносы), а
- * теги игры и плейсхолдеры те же — `style`, иначе `markup`.
+ * Нет разметки игры (`grammar: null`) — разметка не сверяется. Разметка та же как есть или так,
+ * как её видно в игре (`visualMarkup`): склейка кусков есть только с одной стороны
+ * (`<b>a</b> the <b>b</b>` → `<b>а</b> <b>б</b>`), поэтому одна склейка — не ошибка.
+ * Расходится только оформление (курсив, жирный, переносы), а теги игры и плейсхолдеры те же —
+ * `style`, иначе `markup`.
  */
 export function checkTranslation(
   grammar: MarkupGrammar | null,
@@ -70,7 +72,7 @@ export function checkTranslation(
   target: string,
 ): TranslationIssue[] {
   const issues: TranslationIssue[] = [];
-  if (grammar !== null) {
+  if (grammar !== null && !sameMarkup(grammar, source, target)) {
     const shownSource = visualMarkup(source);
     const shownTarget = visualMarkup(target);
     if (!sameMarkup(grammar, shownSource, shownTarget)) {

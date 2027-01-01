@@ -694,7 +694,16 @@ export function createHandlers(deps: MockDeps): Handlers {
           : 0;
       return { changed: changed.length, drafts, batch, project: structuredClone(project) };
     },
-    'modpacks:translate': async ({ gameId, modpackId, jobId, scope, noHandle, redo, repair }) => {
+    'modpacks:translate': async ({
+      gameId,
+      modpackId,
+      jobId,
+      scope,
+      noHandle,
+      queue: shown,
+      redo,
+      repair,
+    }) => {
       const project = modpackProjects.find((item) => item.id === modpackId);
       if (project === undefined) throw new MockError('NOT_FOUND', 'Modpack project not found');
       const pack = packOf(modpackId);
@@ -710,7 +719,7 @@ export function createHandlers(deps: MockDeps): Handlers {
       const target = repair ?? redo;
       const queue =
         target === undefined
-          ? pack.rows.filter(
+          ? (shown === undefined ? pack.rows : mockSelection(pack, { scope, ...shown })).filter(
               (row) =>
                 inMockScope(pack, row, scope) &&
                 // Строки меню без кода перевода — только если попросили, как у backend.

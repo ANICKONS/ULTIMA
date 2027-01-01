@@ -5,6 +5,7 @@ import type { GameId } from '@shared/games';
 import type {
   ModpackDecision,
   ModpackPackSettings,
+  ModpackQueue,
   ModpackRedo,
   ModpackScope,
   ModpackSummary,
@@ -174,6 +175,8 @@ export function useModpackActions(gameId: GameId) {
       repair?: ModpackRedo,
       /** Строки меню без кода перевода тоже (выбор в панели). */
       noHandle = false,
+      /** Вкладка «Нужен перевод»: только строки её уточнения и поиска. */
+      queue?: ModpackQueue,
     ) =>
       guard(async () => {
         const auto = t.editor.auto;
@@ -187,6 +190,7 @@ export function useModpackActions(gameId: GameId) {
             redo,
             repair,
             noHandle,
+            queue,
           );
         } catch (error) {
           if (reportSetup(t, choice, error)) return;

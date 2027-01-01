@@ -606,6 +606,7 @@ export function mockRows(
     fixDrafts: 0,
     repairable: 0,
     drafts: 0,
+    noHandle: 0,
   };
   const picked: ModpackRow[] = [];
   for (const row of pack.rows) {
@@ -639,6 +640,7 @@ export function mockRows(
     if (row.fix === 'draft') counts.fixDrafts += 1;
     if (mockRepairable(row)) counts.repairable += 1;
     if (row.state === 'translated' && row.origin === 'ai') counts.drafts += 1;
+    if (queued(row) && row.menu?.noHandle === true) counts.noHandle += 1;
   }
   return {
     total: picked.length,

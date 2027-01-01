@@ -10,6 +10,7 @@ import type {
   ModpackInstall,
   ModpackPackReport,
   ModpackPackSettings,
+  ModpackQueue,
   ModpackRedo,
   ModpackScope,
   ModpackStatus,
@@ -225,6 +226,8 @@ export const modpacks = {
     repair?: ModpackRedo,
     /** Строки меню без кода перевода тоже: без этого авто-перевод их пропускает. */
     noHandle = false,
+    /** Вкладка «Нужен перевод»: только строки её уточнения и поиска. */
+    queue?: ModpackQueue,
   ): Promise<TranslationResult> {
     ensureEvents();
     const jobId = crypto.randomUUID();
@@ -241,6 +244,7 @@ export const modpacks = {
         ...(choice.provider === undefined ? {} : { provider: choice.provider }),
         scope,
         ...(noHandle ? { noHandle } : {}),
+        ...(queue === undefined ? {} : { queue }),
         ...(redo === undefined ? {} : { redo }),
         ...(repair === undefined ? {} : { repair }),
       });

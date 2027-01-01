@@ -144,6 +144,7 @@ export function registerModpackHandlers(router: IpcRouter, deps: ModpackHandlerD
       provider,
       scope,
       noHandle,
+      queue,
       redo,
       repair,
     }) => {
@@ -164,6 +165,7 @@ export function registerModpackHandlers(router: IpcRouter, deps: ModpackHandlerD
             ...(provider === undefined ? {} : { provider }),
           },
           scope,
+          ...(queue === undefined ? {} : { queue }),
           ...(redo === undefined ? {} : { redo }),
           ...(repair === undefined ? {} : { repair }),
           ...(noHandle === true ? { noHandle } : {}),

@@ -17,6 +17,7 @@ import type {
   ModpackPackReport,
   ModpackMod,
   ModpackProfileSummary,
+  ModpackQueue,
   ModpackRedo,
   ModpackRevision,
   ModpackRow,
@@ -97,6 +98,11 @@ export interface TranslateOptions {
    * нет: с их переводом пак не виден в списке модов игры.
    */
   noHandle?: boolean;
+  /**
+   * Вкладка «Нужен перевод»: из очереди `scope` — только строки вкладки или её уточнения,
+   * найденные поиском (то, что видно в списке). Нет — вся очередь `scope`.
+   */
+  queue?: ModpackQueue;
   /**
    * «Перевести заново»: вместо очереди — черновики ИИ этих строк (`scope` не учитывается). Новый
    * перевод заменяет черновик; не вышло — черновик остаётся.
@@ -789,6 +795,15 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
     if (redo !== undefined && repair !== undefined) {
       throw new AppError('VALIDATION', 'Redo and repair are exclusive', { reason: 'redo-repair' });
     }
+    // Вкладка «Нужен перевод»: только строки, которые видно в списке (порядок — как у очереди).
+    const shown =
+      operation.queue === undefined
+        ? null
+        : new Set(
+            targetIndices(workspace, { scope: operation.scope, ...operation.queue }).map(
+              (index) => scan.units[index],
+            ),
+          );
     const queue =
       repair !== undefined
         ? repairsOf(workspace, repair)
@@ -797,6 +812,7 @@ export function createModpackService(options: ModpackServiceOptions): ModpackSer
           : queueOf(scan.units, analysis).filter(
               (unit) =>
                 inScope(scan, unit, operation.scope) &&
+                (shown === null || shown.has(unit)) &&
                 (operation.noHandle === true || unit.menu?.noHandle !== true),
             );
     // Прежний перевод — опора для ИИ: у перевода мода, изменившейся строки и нашего перевода с

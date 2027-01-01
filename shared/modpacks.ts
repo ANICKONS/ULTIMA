@@ -201,6 +201,28 @@ export const ModpackFilterSchema = z.enum([
 export type ModpackFilter = z.infer<typeof ModpackFilterSchema>;
 export const MODPACK_FILTERS = ModpackFilterSchema.options;
 
+/** Вкладка «Нужен перевод» и её уточнения: их строки — очередь авто-перевода. */
+export const ModpackQueueFilterSchema = ModpackFilterSchema.extract([
+  'queued',
+  'todo',
+  'changed',
+  'stale',
+  'failed',
+]);
+export type ModpackQueueFilter = z.infer<typeof ModpackQueueFilterSchema>;
+export const isQueueFilter = (filter: ModpackFilter): filter is ModpackQueueFilter =>
+  (ModpackQueueFilterSchema.options as readonly ModpackFilter[]).includes(filter);
+
+/**
+ * Очередь авто-перевода на вкладке «Нужен перевод»: только строки вкладки или её уточнения,
+ * найденные поиском экрана, — то, что видно в списке.
+ */
+export const ModpackQueueSchema = z.strictObject({
+  filter: ModpackQueueFilterSchema,
+  query: z.string().max(200),
+});
+export type ModpackQueue = z.infer<typeof ModpackQueueSchema>;
+
 /**
  * Какие строки: вся сборка, категория (разделитель MO2; `null` — без категории), мод или меню
  * настроек модов (MCM): всех (`mod: null`) или одного мода, `item` — одного элемента меню
@@ -333,6 +355,11 @@ export const ModpackRowsSchema = z.strictObject({
     repairable: Count,
     /** Черновиков ИИ (ещё не оставленных) в выборке: «Оставить все» у «Исправленных». */
     drafts: Count,
+    /**
+     * Строк меню без хэндла (`MenuPlace.noHandle`) в очереди выборки: авто-перевод вкладки
+     * «Нужен перевод» берёт их, только если попросили.
+     */
+    noHandle: Count,
   }),
   rows: z.array(ModpackRowSchema),
 });

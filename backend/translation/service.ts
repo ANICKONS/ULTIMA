@@ -12,6 +12,8 @@ import type {
 } from '@shared/translation';
 import type { Logger } from '../core/log-types';
 import { redactText } from '../core/redact';
+import { MAX_TERMS } from './glossary';
+import { createNameIndex, isNameLike } from './names';
 import { dropAddedQuotes } from './quotes';
 import {
   createSimilarityIndex,
@@ -163,6 +165,11 @@ ull. */
   required: readonly EngineTerm[];
   /** Похожая строка раньше в задаче: эта ждёт её перевода (память переводов). */
   after: string | null;
+  /**
+   * Уже переведённые имена в строке (names.ts): ставятся перед запросом — к нему могли перевести
+   * новые; уходят модели терминами, без них перевод не принимается сразу.
+   */
+  names: EngineTerm[];
 }
 
 type Outcome =
@@ -311,6 +318,10 @@ export async function runTranslationJob(
     }
   }
   const fromProject = memory.size;
+  // Имена, уже переведённые в проекте: правки человека и переводы модов раньше переводов ИИ
+  // (порядок `projectMemory`); тексты игры — нет, их имена в словаре игры.
+  const names = createNameIndex();
+  for (const unit of projectMemory) if (unit.game !== true) names.add(unit.text, unit.translation);
 
   // Одинаковый текст — один запрос; результат расходится по всем ключам. С разными прежними
   // переводами — разные запросы: у каждого своя опора.
@@ -383,7 +394,7 @@ export async function runTranslationJob(
       warnings: [
         ...(profile.style?.warnings(job.target, item.source, restored.text) ?? []),
         ...(copiesExample(item, polished) ? (['copied'] as const) : []),
-        ...(item.required.some((term) => !hasTerm(restored.text, term.target))
+        ...([...item.required, ...item.names].some((term) => !hasTerm(restored.text, term.target))
           ? (['term'] as const)
           : []),
       ],
@@ -410,7 +421,17 @@ export async function runTranslationJob(
       remembered === null
         ? null
         : finish(
-            { id: '', source, masked, keys, terms: [], reference: null, required: [], after: null },
+            {
+              id: '',
+              source,
+              masked,
+              keys,
+              terms: [],
+              reference: null,
+              required: [],
+              after: null,
+              names: [],
+            },
             remembered,
           );
     if (outcome?.ok === true) {
@@ -440,7 +461,17 @@ export async function runTranslationJob(
     if (!sent.hasText) {
       // Кроме своих терминов, переводить нечего («Vessnelle 21»): движок не нужен.
       const outcome = finish(
-        { id: '', source, masked: sent, keys, terms: [], reference: null, required, after: null },
+        {
+          id: '',
+          source,
+          masked: sent,
+          keys,
+          terms: [],
+          reference: null,
+          required,
+          after: null,
+          names: [],
+        },
         sent.text,
       );
       if (outcome.ok) {
@@ -469,10 +500,18 @@ export async function runTranslationJob(
       reference: referenceFor(reference, source),
       required,
       after,
+      names: [],
     });
   }
   progress(true);
   emit(copied);
+
+  // Имена — первыми: их перевод нужен описаниям, где они встречаются (names.ts). Движку без
+  // терминов (Google) порядок не важен.
+  if (engine.limits.terms === true) {
+    const named = new Set(pending.filter((item) => isNameLike(item.source)).map((item) => item.id));
+    pending.sort((a, b) => Number(!named.has(a.id)) - Number(!named.has(b.id)));
+  }
 
   // Пачки по лимитам движка.
   const batches: Pending[][] = [];
@@ -512,10 +551,21 @@ export async function runTranslationJob(
       // Прежний перевод — опора на всех заходах, кроме последнего: если модель держится за
       // него и теряет метки, последний заход — с чистого листа.
       const lastTry = contentRetries > 0 && contentAttempt >= contentRetries;
+      // Уже переведённые имена — терминами (движку, который их берёт), в том числе переведённые
+      // этой же задачей.
+      item.names =
+        engine.limits.terms === true
+          ? names.find(
+              item.source,
+              item.terms.map((term) => term.source),
+              MAX_TERMS - item.terms.length,
+            )
+          : [];
+      const terms = [...item.terms, ...item.names];
       return {
         id: item.id,
         text: item.masked.text,
-        ...(item.terms.length > 0 ? { terms: item.terms } : {}),
+        ...(terms.length > 0 ? { terms } : {}),
         ...(examples.length > 0 ? { examples } : {}),
         ...(item.reference !== null && !lastTry ? { reference: item.reference } : {}),
       };
@@ -613,6 +663,8 @@ export async function runTranslationJob(
   function settle(event: JobUnitsEvent, item: Pending, outcome: Outcome) {
     settled.add(item.id);
     if (outcome.ok) memory.add(item.masked.text, outcome.masked);
+    // Своё имя ИИ дальше берёт так же.
+    if (outcome.ok) names.add(item.source, outcome.text);
     for (const key of item.keys) {
       if (outcome.ok) event.translated.push({ key, text: outcome.text });
       else event.failed.push({ key, reason: outcome.reason });
@@ -674,6 +726,7 @@ export async function runTranslationJob(
     glossary: job.glossary?.size ?? 0,
     fromGlossary,
     withTerms: pending.filter((item) => item.terms.length > 0).length,
+    names: names.size,
     memory: fromProject,
     waitSimilar: pending.filter((item) => item.after !== null).length,
   });
